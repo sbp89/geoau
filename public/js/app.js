@@ -568,6 +568,13 @@ function initMap() {
     if (ev.originalEvent) L.DomEvent.preventDefault(ev.originalEvent);
     openMapContextMenu(ev, null);
   });
+
+  map.on("popupopen", () => {
+    document.body.classList.add("leaflet-popup-active");
+  });
+  map.on("popupclose", () => {
+    document.body.classList.remove("leaflet-popup-active");
+  });
   map.on("movestart zoomstart click", () => {
     closeMapContextMenu();
     document.getElementById("mobileMoreMenu")?.classList.add("hidden");
@@ -3596,7 +3603,9 @@ function renderMapLayers(data) {
 
   // 4. Títulos Mineros ANM (incluye títulos en alrededores con trazo punteado; clic izquierdo libre)
   anmLayerGroup.clearLayers();
+  state.anmFichasById = {};
   if (data.vector_layers?.titulos_vigentes?.features?.length) {
+    let anmIdx = 0;
     L.geoJSON(data.vector_layers.titulos_vigentes, {
       bubblingMouseEvents: true,
       style: (feat) => {
@@ -3606,25 +3615,24 @@ function renderMapLayers(data) {
           : { color: "#a855f7", weight: 2.0, fillColor: "#a855f7", fillOpacity: 0.10 };
       },
       onEachFeature: (f, l) => {
-        const pr = f.properties || {};
-        const isNearby = pr._geoau_scope === "nearby";
-        const exp = pr.CODIGO_EXPEDIENTE || pr.NUMERO_EXPEDIENTE || pr.EXPEDIENTE || "Vigente";
-        const tit = pr.NOMBRE_DE_TITULAR || pr.TITULAR || "Concesión Minera Registrada";
-        const tagScope = isNearby ? " (Aledaño al sector)" : "";
-        const popupHtml =
-          `<div class="popup-card">` +
-          `<div class="popup-head" style="color:#c084fc;">📜 Título Minero ANM${tagScope}</div>` +
-          `<div><strong>Expediente:</strong> ${exp}</div>` +
-          `<div><strong>Titular:</strong> ${tit}</div>` +
-          `<div><strong>Mineral:</strong> ${pr.MINERALES || "Metales Preciosos"}</div>` +
-          `</div>`;
+        const ficha = normalizeAnmFichaClient(f);
+        const fichaId = `anm_${++anmIdx}`;
+        state.anmFichasById[fichaId] = ficha;
+        const isNearby = ficha.scope === "nearby";
+        const origStyle = isNearby
+          ? { color: "#c084fc", weight: 1.5, fillColor: "#a855f7", fillOpacity: 0.04, dashArray: "5,4" }
+          : { color: "#a855f7", weight: 2.0, fillColor: "#a855f7", fillOpacity: 0.10 };
+        const popupHtml = buildAnmLicensePopupHtml(ficha, fichaId);
         l.on("click", () => {
-          state._clickedOverlayLabel = isNearby ? `📜 Título Aledaño ${exp}` : `📜 Título ANM ${exp}`;
+          state._clickedOverlayLabel = isNearby ? `📜 Título Aledaño ${ficha.expediente}` : `📜 Título ANM ${ficha.expediente}`;
         });
         attachContextMenuToLayer(l, {
           kind: "anm",
-          label: isNearby ? `📜 Título Aledaño: ${exp}` : `📜 Título ANM: ${exp}`,
-          detail: tit,
+          label: isNearby ? `📜 Título Aledaño: ${ficha.expediente}` : `📜 Título ANM: ${ficha.expediente}`,
+          detail: ficha.titular,
+          ficha,
+          fichaId,
+          origStyle,
           popupHtml,
         });
       },
@@ -3677,6 +3685,260 @@ function renderMapLayers(data) {
     }).addTo(runapLayerGroup);
   }
 }
+
+function formatAnmEpochDateClient(val) {
+  if (val === null || val === undefined || val === "") return null;
+  let dt = null;
+  if (typeof val === "number" && Number.isFinite(val)) {
+    const ms = Math.abs(val) > 1e10 ? val : val * 1000;
+    dt = new Date(ms);
+  } else {
+    const s = String(val).trim();
+    if (!s) return null;
+    if (/^-?\d+(\.\d+)?$/.test(s)) return formatAnmEpochDateClient(Number(s));
+    const parsed = Date.parse(s);
+    if (!Number.isNaN(parsed)) dt = new Date(parsed);
+  }
+  if (!dt || Number.isNaN(dt.getTime())) return null;
+  const yr = dt.getUTCFullYear();
+  if (yr < 1900 || yr > 2150) return null;
+  const dd = String(dt.getUTCDate()).padStart(2, "0");
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  return { iso: `${yr}-${mm}-${dd}`, display: `${dd}/${mm}/${yr}`, dt };
+}
+
+function normalizeAnmFichaClient(feature) {
+  const pr = (feature && feature.properties) || {};
+  if (pr._geoau_ficha && typeof pr._geoau_ficha === "object") {
+    return pr._geoau_ficha;
+  }
+  const clean = (v, d = "") => {
+    const s = String(v ?? "").replace(/\s+/g, " ").trim();
+    return !s || ["none", "null", "n/a", "nan", "-"].includes(s.toLowerCase()) ? d : s;
+  };
+  const scope = pr._geoau_scope === "nearby" ? "nearby" : "inside";
+  const expediente = clean(pr.CODIGO_EXPEDIENTE || pr.NUMERO_EXPEDIENTE || pr.EXPEDIENTE, "Sin código");
+  const titular = clean(pr.NOMBRE_DE_TITULAR || pr.TITULAR || pr.NOMBRE_SOLICITANTE, "Concesionario Minero Registrado");
+  const estado = clean(pr.ESTADO, "Vigente");
+  const estadoLow = estado.toLowerCase();
+  const estadoTone = /suspend|tramit|evaluaci|solicitud|prorr/.test(estadoLow)
+    ? "warn"
+    : /termin|cancel|caduc|inactiv|renunc/.test(estadoLow)
+      ? "expired"
+      : "active";
+  const modalidad = clean(pr.MODALIDAD, "Concesión / Título Minero ANM");
+  const etapa = clean(pr.ETAPA, "No especificada");
+  const minerales = clean(pr.MINERALES, "No especificado en capa pública");
+  const hasGold = /ORO|AURIF|AURÍF|METALES PRECIOSOS|PRECIO/i.test(minerales);
+  const rawArea = Number(pr.AREA_HA ?? pr.AREA_HECTAREAS ?? 0);
+  const areaHa = Number.isFinite(rawArea) && rawArea > 0 ? Number(rawArea.toFixed(2)) : 0;
+  const muni = clean(pr.MUNICIPIOS || pr.MUNICIPIO);
+  const depto = clean(pr.DEPARTAMENTOS || pr.DEPARTAMENTO);
+  const ubicacion = [muni, depto].filter(Boolean).join(", ") || "Colombia (ANM)";
+  const parOficina = clean(pr.GRUPO_DE_TRABAJO || pr.PAR, "ANM Nacional");
+  const tipoId = clean(pr.TIPO_DE_IDENTIFICACION);
+  const numId = clean(pr.NUMERO_IDENTIFICACION);
+  const identificacion = numId ? `${tipoId.replace(/^N\s+/i, "").replace(/Cédula de Ciudadanía/gi, "CC").trim()} ${numId}`.trim() : "";
+  const ins = formatAnmEpochDateClient(pr.FECHA_DE_INSCRIPCION || pr.FECHA_DE_SOLICITUD);
+  const term = formatAnmEpochDateClient(pr.FECHA_TERMINACION || pr.FECHA_EXPIRACION);
+  const ptoRaw = clean(pr.PTO_PTI).toUpperCase();
+  const ptoOk = ["PTO", "PTI", "S", "SI", "SÍ", "Y", "APROBADO"].includes(ptoRaw);
+  const envRaw = clean(pr.INSTRUMENTO_AMBIENTAL).toUpperCase();
+  const envOk = ["Y", "S", "SI", "SÍ", "YES"].includes(envRaw) ? true : (["N", "NO"].includes(envRaw) ? false : null);
+
+  return {
+    kind: "titulo",
+    expediente,
+    scope,
+    scope_label: scope === "nearby" ? "Aledaño (alrededores del sector)" : "Superpuesto al área estudiada",
+    estado,
+    estado_tone: estadoTone,
+    modalidad,
+    etapa,
+    titular,
+    titulares_count: Math.max(1, titular.split(",").filter((x) => x.trim()).length),
+    identificacion,
+    rmn_titular_id: clean(pr.IDENTIFICACION_TITULARES || pr.IDENTIFICACION_SOLICITANTE),
+    minerales,
+    has_gold: hasGold,
+    area_ha: areaHa,
+    area_km2: areaHa > 0 ? Number((areaHa / 100).toFixed(3)) : 0,
+    perimeter_km: 0,
+    centroid_lat: null,
+    centroid_lon: null,
+    fecha_inscripcion: ins?.iso || null,
+    fecha_inscripcion_display: ins?.display || null,
+    fecha_terminacion: term?.iso || null,
+    fecha_terminacion_display: term?.display || null,
+    vigencia_texto: term ? `Terminación registrada: ${term.display}` : "Sin fecha de terminación registrada en RMN",
+    vigencia_tone: "muted",
+    pto_pti: ptoOk ? `Aprobado / Registrado (${ptoRaw})` : "No registrado en capa pública RMN",
+    pto_ok: ptoOk,
+    instrumento_ambiental: envOk === true ? "Registrado (Licencia Ambiental / PMA)" : (envOk === false ? "No registrado en capa pública RMN" : "No reportado"),
+    env_ok: envOk,
+    operabilidad_resumen: `Etapa: ${etapa} · Verifique expediente oficial en AnnA Minería.`,
+    municipios: muni,
+    departamentos: depto,
+    ubicacion,
+    par_oficina: parOficina,
+    object_id: pr.OBJECTID ?? null,
+  };
+}
+
+function buildAnmLicensePopupHtml(ficha, fichaId) {
+  const esc = (v) => escapeHtmlStr(v ?? "");
+  const isNearby = ficha.scope === "nearby";
+  const scopeClass = isNearby ? "nearby" : "inside";
+  const scopeTag = isNearby ? "Aledaño al sector" : "En área estudiada";
+  const estadoCls = ficha.estado_tone === "expired" ? "expired" : (ficha.estado_tone === "warn" ? "warn" : "active");
+  const areaTxt = ficha.area_ha > 0 ? `${Number(ficha.area_ha).toLocaleString("es-CO", { maximumFractionDigits: 2 })} ha` : "No reportada";
+  const areaSub = ficha.area_km2 > 0
+    ? `${ficha.area_km2.toFixed(2)} km²${ficha.perimeter_km > 0 ? ` · Perím. ${ficha.perimeter_km} km` : ""}`
+    : "Catastro ANM";
+
+  const goldBadge = ficha.has_gold
+    ? `<span class="anm-mineral-tag gold">🪙 Incluye Oro / Metales Preciosos</span>`
+    : `<span class="anm-mineral-tag other">🪨 Otros minerales (sin oro reportado)</span>`;
+
+  const vigCls = ficha.vigencia_tone === "ok" ? "ok" : (ficha.vigencia_tone === "warn" ? "warn" : "muted");
+  const ptoCls = ficha.pto_ok ? "ok" : "warn";
+  const envCls = ficha.env_ok === true ? "ok" : (ficha.env_ok === false ? "warn" : "muted");
+
+  const hasCoords = Number.isFinite(Number(ficha.centroid_lat)) && Number.isFinite(Number(ficha.centroid_lon));
+  const cLat = hasCoords ? Number(ficha.centroid_lat) : null;
+  const cLon = hasCoords ? Number(ficha.centroid_lon) : null;
+
+  const titLabel = ficha.titulares_count > 1 ? `Titulares (${ficha.titulares_count})` : "Titular";
+  const idRow = ficha.identificacion
+    ? `<div class="anm-ficha-row"><span class="anm-fk">Identificación</span><span class="anm-fv mono">${esc(ficha.identificacion)}${ficha.rmn_titular_id ? ` <small class="anm-sub-id">(RMN: ${esc(ficha.rmn_titular_id)})</small>` : ""}</span></div>`
+    : (ficha.rmn_titular_id ? `<div class="anm-ficha-row"><span class="anm-fk">ID RMN Titular</span><span class="anm-fv mono">${esc(ficha.rmn_titular_id)}</span></div>` : "");
+
+  const studyActionBtn = hasCoords
+    ? `<button type="button" class="anm-act-btn primary" onclick="studyAnmLicenseCentroid(${cLat}, ${cLon}, '${esc(ficha.expediente)}')">⚡ Estudiar aquí</button>`
+    : "";
+
+  return `<div class="popup-card anm-ficha-card">
+    <div class="anm-ficha-top">
+      <div class="anm-ficha-eyebrow">
+        <span>📜 LICENCIA MINERA ANM</span>
+        <span class="anm-scope-pill ${scopeClass}">${scopeTag}</span>
+      </div>
+      <div class="anm-ficha-title-row">
+        <div class="anm-ficha-exp mono">${esc(ficha.expediente)}</div>
+        <span class="anm-status-pill ${estadoCls}">● ${esc(ficha.estado)}</span>
+      </div>
+      <div class="anm-ficha-mod">${esc(ficha.modalidad)}</div>
+    </div>
+
+    <div class="anm-ficha-scroll">
+      <div class="anm-mineral-box">
+        ${goldBadge}
+        <div class="anm-mineral-list">${esc(ficha.minerales)}</div>
+      </div>
+
+      <div class="anm-kpi-grid">
+        <div class="anm-kpi">
+          <span class="anm-kpi-lbl">Etapa</span>
+          <strong class="anm-kpi-val">${esc(ficha.etapa)}</strong>
+        </div>
+        <div class="anm-kpi">
+          <span class="anm-kpi-lbl">Área Oficial</span>
+          <strong class="anm-kpi-val">${esc(areaTxt)}</strong>
+          <span class="anm-kpi-sub">${esc(areaSub)}</span>
+        </div>
+        <div class="anm-kpi">
+          <span class="anm-kpi-lbl">Oficina ANM</span>
+          <strong class="anm-kpi-val">${esc(ficha.par_oficina)}</strong>
+        </div>
+      </div>
+
+      <div class="anm-ficha-details">
+        <div class="anm-ficha-row">
+          <span class="anm-fk">${titLabel}</span>
+          <span class="anm-fv anm-fv-strong">${esc(ficha.titular)}</span>
+        </div>
+        ${idRow}
+        <div class="anm-ficha-row">
+          <span class="anm-fk">Ubicación</span>
+          <span class="anm-fv">${esc(ficha.ubicacion)}</span>
+        </div>
+        <div class="anm-ficha-row">
+          <span class="anm-fk">Inscripción RMN</span>
+          <span class="anm-fv mono">${esc(ficha.fecha_inscripcion_display || "No registrada")}</span>
+        </div>
+        <div class="anm-ficha-row">
+          <span class="anm-fk">Terminación</span>
+          <span class="anm-fv mono">${esc(ficha.fecha_terminacion_display || "No registrada")}</span>
+        </div>
+        <div class="anm-ficha-row">
+          <span class="anm-fk">Vigencia</span>
+          <span class="anm-fv anm-vig ${vigCls}">${esc(ficha.vigencia_texto)}</span>
+        </div>
+      </div>
+
+      <div class="anm-req-grid">
+        <div class="anm-req-chip ${ptoCls}">
+          <span class="anm-req-lbl">PTO / PTI</span>
+          <span class="anm-req-val">${ficha.pto_ok ? "✅" : "⚠️"} ${esc(ficha.pto_pti)}</span>
+        </div>
+        <div class="anm-req-chip ${envCls}">
+          <span class="anm-req-lbl">Instrumento Ambiental</span>
+          <span class="anm-req-val">${ficha.env_ok === true ? "✅" : (ficha.env_ok === false ? "⚠️" : "ℹ️")} ${esc(ficha.instrumento_ambiental)}</span>
+        </div>
+      </div>
+
+      <div class="anm-op-note">
+        <strong>Lectura técnica:</strong> ${esc(ficha.operabilidad_resumen)}
+      </div>
+
+      ${hasCoords ? `<div class="anm-gps-strip mono">📍 Centroide del polígono: ${cLat.toFixed(5)}, ${cLon.toFixed(5)}</div>` : ""}
+    </div>
+
+    <div class="anm-ficha-actions">
+      <button type="button" class="anm-act-btn" onclick="copyAnmFichaById('${esc(fichaId)}')">📋 Copiar ficha</button>
+      ${studyActionBtn}
+      <a href="https://annamineria.anm.gov.co/sigm/" target="_blank" rel="noopener" class="anm-act-btn">🔎 AnnA ANM</a>
+    </div>
+  </div>`;
+}
+
+window.copyAnmFichaById = function (fichaId) {
+  const f = state.anmFichasById?.[fichaId];
+  if (!f) return;
+  const lines = [
+    `FICHA DE LICENCIA MINERA ANM — ${f.expediente}`,
+    `Estado: ${f.estado} (${f.scope_label})`,
+    `Modalidad: ${f.modalidad}`,
+    `Etapa: ${f.etapa}`,
+    `Titular: ${f.titular}`,
+    f.identificacion ? `Identificación: ${f.identificacion}` : null,
+    `Minerales: ${f.minerales}`,
+    `Área oficial: ${f.area_ha} ha (${f.area_km2} km²)`,
+    `Ubicación: ${f.ubicacion}`,
+    `Oficina ANM: ${f.par_oficina}`,
+    `Fecha inscripción RMN: ${f.fecha_inscripcion_display || "No registrada"}`,
+    `Fecha terminación: ${f.fecha_terminacion_display || "No registrada"}`,
+    `Vigencia: ${f.vigencia_texto}`,
+    `PTO / PTI: ${f.pto_pti}`,
+    `Instrumento Ambiental: ${f.instrumento_ambiental}`,
+    Number.isFinite(Number(f.centroid_lat)) ? `Centroide GPS: ${Number(f.centroid_lat).toFixed(6)}, ${Number(f.centroid_lon).toFixed(6)}` : null,
+    `Fuente: Catastro Minero Oficial ANM (consultado en GeoAuV2)`,
+  ].filter(Boolean).join("\n");
+  copyToClipboard(lines, `Ficha ANM ${f.expediente} copiada al portapapeles`);
+};
+
+window.studyAnmLicenseCentroid = function (lat, lon, expediente) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+  if (map) map.closePopup();
+  clearCustomPolygon();
+  setSimpleAreaMode("square");
+  const coordStr = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+  const s1 = document.getElementById("inpSimpleSearch");
+  const s2 = document.getElementById("inpPlaceSearch");
+  if (s1) s1.value = coordStr;
+  if (s2) s2.value = coordStr;
+  jumpToLocation(lat, lon, `Título ANM ${expediente}`, null, true);
+};
 
 function buildTargetPopupHtml(p) {
   const pkLat = Number(p.peak_lat ?? p.lat);
@@ -5620,7 +5882,44 @@ function handleMapContextAction(action) {
 
   if (action === "open_feature_popup") {
     if (featureCtx?.popupHtml && map) {
-      L.popup().setLatLng([lat, lon]).setContent(featureCtx.popupHtml).openOn(map);
+      if (state._highlightedAnmLayer && typeof state._highlightedAnmLayer.setStyle === "function" && state._highlightedAnmOrigStyle) {
+        state._highlightedAnmLayer.setStyle(state._highlightedAnmOrigStyle);
+        state._highlightedAnmLayer = null;
+        state._highlightedAnmOrigStyle = null;
+      }
+      const isAnm = featureCtx.kind === "anm";
+      const maxW = isAnm ? Math.min(410, Math.max(280, window.innerWidth - 36)) : 320;
+      const popup = L.popup({
+        maxWidth: maxW,
+        minWidth: isAnm ? Math.min(310, maxW) : 220,
+        className: isAnm ? "anm-ficha-leaflet-popup" : "",
+        autoPan: true,
+        autoPanPaddingTopLeft: [16, 68],
+        autoPanPaddingBottomRight: [16, 24],
+      })
+        .setLatLng([lat, lon])
+        .setContent(featureCtx.popupHtml)
+        .openOn(map);
+
+      if (isAnm && featureLayer && typeof featureLayer.setStyle === "function" && featureCtx.origStyle) {
+        state._highlightedAnmLayer = featureLayer;
+        state._highlightedAnmOrigStyle = featureCtx.origStyle;
+        featureLayer.setStyle({
+          color: "#fde047",
+          weight: 3.2,
+          fillColor: "#a855f7",
+          fillOpacity: 0.24,
+          dashArray: "",
+        });
+        if (typeof featureLayer.bringToFront === "function") featureLayer.bringToFront();
+        popup.once("remove", () => {
+          if (state._highlightedAnmLayer === featureLayer && state._highlightedAnmOrigStyle) {
+            featureLayer.setStyle(state._highlightedAnmOrigStyle);
+            state._highlightedAnmLayer = null;
+            state._highlightedAnmOrigStyle = null;
+          }
+        });
+      }
     } else if (featureLayer && typeof featureLayer.openPopup === "function") {
       featureLayer.openPopup(L.latLng(lat, lon));
     }

@@ -994,6 +994,58 @@ class TestGeoAuV2CoreAndAPI(unittest.TestCase):
         self.assertGreater(acc_idx, 0)
         self.assertGreater(gold_idx, acc_idx)
 
+    def test_anm_enriched_license_ficha(self) -> None:
+        from shapely.geometry import box as shp_box
+        from backend.services.anm_service import ANMService
+
+        feat = {
+            "type": "Feature",
+            "properties": {
+                "CODIGO_EXPEDIENTE": "T5570005",
+                "AREA_HA": 6.0487,
+                "FECHA_DE_INSCRIPCION": 1023850047000,
+                "FECHA_TERMINACION": 2040508800000,
+                "ESTADO": "Activo",
+                "MODALIDAD": "CONTRATO DE CONCESIÓN (L 685)",
+                "ETAPA": "Explotación",
+                "MINERALES": "MINERAL DE ORO, MINERAL DE PLATA",
+                "NOMBRE_DE_TITULAR": "TITULAR UNO, TITULAR DOS",
+                "NUMERO_IDENTIFICACION": "10169914, 71657611",
+                "TIPO_DE_IDENTIFICACION": "CC Cédula de Ciudadanía, CC Cédula de Ciudadanía",
+                "IDENTIFICACION_TITULARES": "12274, 42583",
+                "PTO_PTI": "PTO",
+                "INSTRUMENTO_AMBIENTAL": "Y",
+                "DEPARTAMENTOS": "Antioquia",
+                "MUNICIPIOS": "REMEDIOS",
+                "GRUPO_DE_TRABAJO": "PAR MEDELLIN",
+                "OBJECTID": 172110,
+            },
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [[
+                    [-74.700, 7.075], [-74.696, 7.075],
+                    [-74.696, 7.079], [-74.700, 7.079], [-74.700, 7.075],
+                ]],
+            },
+        }
+        inside, nearby = ANMService._tag_anm_scope([feat], shp_box(-74.71, 7.07, -74.69, 7.09))
+        self.assertEqual(len(inside), 1)
+        self.assertEqual(len(nearby), 0)
+        ficha = inside[0]["properties"]["_geoau_ficha"]
+        self.assertEqual(ficha["expediente"], "T5570005")
+        self.assertEqual(ficha["estado_tone"], "active")
+        self.assertTrue(ficha["has_gold"])
+        self.assertEqual(ficha["titulares_count"], 2)
+        self.assertEqual(ficha["identificacion"], "CC 10169914 · CC 71657611")
+        self.assertEqual(ficha["fecha_inscripcion"], "2002-06-12")
+        self.assertEqual(ficha["fecha_terminacion"], "2034-08-30")
+        self.assertTrue(ficha["pto_ok"])
+        self.assertTrue(ficha["env_ok"])
+        self.assertEqual(ficha["par_oficina"], "PAR MEDELLIN")
+        self.assertEqual(ficha["ubicacion"], "REMEDIOS, Antioquia")
+        self.assertIsNotNone(ficha["centroid_lat"])
+        self.assertGreater(ficha["perimeter_km"], 0.5)
+
     def test_zero_external_system_traces_in_repository(self) -> None:
         repo_root = Path(__file__).resolve().parent.parent
         forbidden_tokens = [

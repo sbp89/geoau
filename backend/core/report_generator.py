@@ -876,15 +876,41 @@ def build_standalone_html_report(analysis: Dict[str, Any]) -> str:
     rows_anm = ""
     for f_anm in anm_inside_feats[:10]:
         pr = (f_anm or {}).get("properties") or {}
-        exp = pr.get("CODIGO_EXPEDIENTE") or pr.get("NUMERO_EXPEDIENTE") or pr.get("EXPEDIENTE") or "Vigente"
-        tit = pr.get("NOMBRE_DE_TITULAR") or pr.get("TITULAR") or "Concesión Minera ANM"
-        mins = pr.get("MINERALES") or "Metales Preciosos / Oro"
-        etapa = pr.get("ETAPA") or pr.get("MODALIDAD") or "Vigente"
+        ficha = pr.get("_geoau_ficha") if isinstance(pr.get("_geoau_ficha"), dict) else {}
+        exp = ficha.get("expediente") or pr.get("CODIGO_EXPEDIENTE") or pr.get("NUMERO_EXPEDIENTE") or pr.get("EXPEDIENTE") or "Vigente"
+        tit = ficha.get("titular") or pr.get("NOMBRE_DE_TITULAR") or pr.get("TITULAR") or "Concesión Minera ANM"
+        id_doc = ficha.get("identificacion") or ""
+        mins = ficha.get("minerales") or pr.get("MINERALES") or "Metales Preciosos / Oro"
+        etapa = ficha.get("etapa") or pr.get("ETAPA") or "Vigente"
+        modalidad = ficha.get("modalidad") or pr.get("MODALIDAD") or ""
+        area_val = ficha.get("area_ha")
+        if area_val is None:
+            try:
+                area_val = round(float(pr.get("AREA_HA") or pr.get("AREA_HECTAREAS") or 0.0), 2)
+            except Exception:
+                area_val = 0.0
+        area_txt = f"{float(area_val):,.2f} ha" if area_val and float(area_val) > 0 else "—"
+        f_term = ficha.get("fecha_terminacion_display") or ""
+        estado = ficha.get("estado") or pr.get("ESTADO") or "Vigente"
+        pto_txt = ficha.get("pto_pti") or ""
+        env_txt = ficha.get("instrumento_ambiental") or ""
+        req_parts = []
+        if pto_txt:
+            req_parts.append(f"PTO: {pto_txt}")
+        if env_txt:
+            req_parts.append(f"Amb.: {env_txt}")
+        req_html = "<br><span style='font-size:10px;color:#475569;'>" + html.escape(" · ".join(req_parts)) + "</span>" if req_parts else ""
+        tit_sub = f"<br><span style='font-size:10px;color:#475569;'>{html.escape(str(id_doc))}</span>" if id_doc else ""
+        etapa_sub = f"<br><span style='font-size:10px;color:#475569;'>{html.escape(str(modalidad))}</span>" if modalidad and modalidad != etapa else ""
+        vig_sub = f"<br><span style='font-size:10px;color:#475569;'>Vence: {html.escape(str(f_term))}</span>" if f_term else ""
         rows_anm += (
-            f"<tr><td><strong>{html.escape(str(exp))}</strong></td>"
-            f"<td>{html.escape(str(tit))}</td>"
+            f"<tr>"
+            f"<td><strong>{html.escape(str(exp))}</strong><br><span style='font-size:10px;color:#6d28d9;font-weight:700;'>{html.escape(str(estado))}</span></td>"
+            f"<td>{html.escape(str(tit))}{tit_sub}</td>"
             f"<td>{html.escape(str(mins))}</td>"
-            f"<td>{html.escape(str(etapa))}</td></tr>"
+            f"<td>{html.escape(str(etapa))}{etapa_sub}</td>"
+            f"<td>{html.escape(area_txt)}{vig_sub}{req_html}</td>"
+            f"</tr>"
         )
 
     nearby_anm_note = (
@@ -894,7 +920,7 @@ def build_standalone_html_report(analysis: Dict[str, Any]) -> str:
     )
     anm_table_html = (
         (
-            f"<table><thead><tr><th>Expediente ANM</th><th>Titular</th><th>Minerales</th><th>Etapa / Modalidad</th></tr></thead>"
+            f"<table><thead><tr><th>Expediente ANM</th><th>Titular / ID</th><th>Minerales</th><th>Etapa / Modalidad</th><th>Área, Vigencia y Requisitos</th></tr></thead>"
             f"<tbody>{rows_anm}</tbody></table>"
             if rows_anm
             else "<p style='font-size:12px;color:#065f46;background:#ecfdf5;padding:7px 11px;border-radius:7px;'>✅ No se detectaron títulos mineros vigentes superpuestos dentro del sector evaluado en el catastro ANM consultado.</p>"
