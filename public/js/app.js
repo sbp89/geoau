@@ -5,9 +5,11 @@
    directa a GPS (.GPX / .KML), magnetometría 3D y persistencia en la nube.
    ============================================================================ */
 
-const AUTH_TOKEN_KEY = "geoauv2_auth_token";
-const AUTH_USER_KEY = "geoauv2_auth_user";
+const AUTH_TOKEN_KEY = "geoauv2_pin_token";
+const LEGACY_AUTH_TOKEN_KEY = "geoauv2_auth_token";
+const LEGACY_AUTH_USER_KEY = "geoauv2_auth_user";
 const LAST_GPS_STORAGE_KEY = "geoauv2_last_device_gps";
+const PIN_LENGTH = 4;
 
 const state = {
   catalog: null,
@@ -36,6 +38,8 @@ const state = {
   fieldSamples: [],
   authToken: null,
   currentUser: null,
+  pinBuffer: "",
+  pinSubmitting: false,
   appInitialized: false,
   userOverrodeGoldType: false,
   userMovedLocation: false,
@@ -955,7 +959,7 @@ function bindUIEvents() {
     }
     const tag = (document.activeElement?.tagName || "").toUpperCase();
     const authLocked = !document.getElementById("authLoginOverlay")?.classList.contains("hidden");
-    const anyModalOpen = ["methodologyModal", "guideModal", "cloudModal", "usersModal"].some(
+    const anyModalOpen = ["methodologyModal", "guideModal", "cloudModal"].some(
       (mid) => !document.getElementById(mid)?.classList.contains("hidden")
     );
     if (!authLocked && !anyModalOpen && state.isDrawingPoly && e.key === "Enter" && !["INPUT", "TEXTAREA"].includes(tag)) {
@@ -966,7 +970,7 @@ function bindUIEvents() {
     if (e.key === "Escape") {
       closeMapContextMenu();
       document.getElementById("mobileMoreMenu")?.classList.add("hidden");
-      ["methodologyModal", "guideModal", "cloudModal", "usersModal", "reportPreviewModal"].forEach((mid) => {
+      ["methodologyModal", "guideModal", "cloudModal", "reportPreviewModal"].forEach((mid) => {
         document.getElementById(mid)?.classList.add("hidden");
       });
       document.getElementById("simpleLayersPopover")?.classList.add("hidden");
@@ -996,6 +1000,8 @@ function bindUIEvents() {
     document.getElementById("btnTheme").textContent = ico;
     const sThemeBtn = document.getElementById("btnSimpleTheme");
     if (sThemeBtn) sThemeBtn.textContent = ico;
+    const pinThemeBtn = document.getElementById("btnPinThemeToggle");
+    if (pinThemeBtn) pinThemeBtn.textContent = ico;
     if (state.magResult) drawMagnetometry3D();
     if (state.analysis) {
       renderSelectedIndexStats();
@@ -1153,7 +1159,7 @@ function bindUIEvents() {
   });
 
   // Cerrar cualquier modal haciendo clic en el fondo oscuro exterior
-  ["methodologyModal", "guideModal", "cloudModal", "usersModal"].forEach((mid) => {
+  ["methodologyModal", "guideModal", "cloudModal"].forEach((mid) => {
     const el = document.getElementById(mid);
     el?.addEventListener("click", (ev) => {
       if (ev.target === el) el.classList.add("hidden");
@@ -1800,7 +1806,6 @@ function bindCleanSimpleUIEvents(bindPeekButton) {
     setTimeout(() => map.invalidateSize(), 180);
   });
 
-  document.getElementById("btnSimpleUsers")?.addEventListener("click", () => document.getElementById("btnOpenUsersModal")?.click());
   document.getElementById("btnSimpleTheme")?.addEventListener("click", () => document.getElementById("btnTheme")?.click());
   document.getElementById("btnSimpleLogout")?.addEventListener("click", () => document.getElementById("btnLogout")?.click());
 }
@@ -5120,38 +5125,103 @@ function getStoredAuthToken() {
 
 function saveAuthSession(token, user, remember = true) {
   state.authToken = token;
-  state.currentUser = user;
+  state.currentUser = user || { username: "Acceso PIN", role: "admin", mode: "pin" };
   const store = remember ? localStorage : sessionStorage;
   const other = remember ? sessionStorage : localStorage;
   other.removeItem(AUTH_TOKEN_KEY);
-  other.removeItem(AUTH_USER_KEY);
   store.setItem(AUTH_TOKEN_KEY, token);
-  store.setItem(AUTH_USER_KEY, JSON.stringify(user || {}));
-  updateActiveUserUi();
+  localStorage.removeItem(LEGACY_AUTH_TOKEN_KEY);
+  localStorage.removeItem(LEGACY_AUTH_USER_KEY);
+  sessionStorage.removeItem(LEGACY_AUTH_TOKEN_KEY);
+  sessionStorage.removeItem(LEGACY_AUTH_USER_KEY);
+}
+
+function setPinError(message = "") {
+  const errEl = document.getElementById("loginErrorBox");
+  const hintEl = document.getElementById("pinHintText");
+  const dotsBox = document.getElementById("pinDotDisplay");
+  if (message) {
+    if (errEl) {
+      errEl.textContent = message;
+      errEl.classList.remove("hidden");
+    }
+    if (hintEl) hintEl.classList.add("hidden");
+    if (dotsBox) {
+      dotsBox.classList.remove("error");
+      // Reiniciar animación shake si se dispara de nuevo
+      void dotsBox.offsetWidth;
+      dotsBox.classList.add("error");
+    }
+  } else {
+    if (errEl) {
+      errEl.textContent = "";
+      errEl.classList.add("hidden");
+    }
+    if (hintEl) hintEl.classList.remove("hidden");
+    if (dotsBox) dotsBox.classList.remove("error");
+  }
+}
+
+function renderPinPadState() {
+  const len = state.pinBuffer.length;
+  const ready = len === PIN_LENGTH && !state.pinSubmitting;
+  const dotsBox = document.getElementById("pinDotDisplay");
+  if (dotsBox) {
+    dotsBox.setAttribute("aria-label", `PIN ingresado: ${len} de ${PIN_LENGTH} dígitos`);
+    dotsBox.querySelectorAll(".pin-dot").forEach((dot, idx) => {
+      dot.classList.toggle("filled", idx < len);
+    });
+  }
+  const backBtn = document.getElementById("btnPinBackspace");
+  if (backBtn) backBtn.disabled = state.pinSubmitting || len === 0;
+  const keySubmit = document.getElementById("btnPinKeySubmit");
+  if (keySubmit) {
+    keySubmit.disabled = !ready;
+    keySubmit.textContent = state.pinSubmitting ? "..." : "Entrar";
+  }
+  const footSubmit = document.getElementById("btnSubmitLogin");
+  if (footSubmit) {
+    footSubmit.disabled = !ready;
+    const lbl = footSubmit.querySelector("span");
+    if (lbl) lbl.textContent = state.pinSubmitting ? "Verificando..." : "🔐 Ingresar";
+  }
+  document.querySelectorAll("#pinKeypad [data-pin-digit]").forEach((btn) => {
+    btn.disabled = state.pinSubmitting;
+  });
+}
+
+function resetPinBuffer(clearErr = true) {
+  state.pinBuffer = "";
+  if (clearErr) setPinError("");
+  renderPinPadState();
+}
+
+function appendPinDigit(digit) {
+  if (state.pinSubmitting || !/^\d$/.test(String(digit))) return;
+  if (state.pinBuffer.length >= PIN_LENGTH) return;
+  setPinError("");
+  state.pinBuffer += String(digit);
+  renderPinPadState();
+}
+
+function backspacePinDigit() {
+  if (state.pinSubmitting || !state.pinBuffer.length) return;
+  setPinError("");
+  state.pinBuffer = state.pinBuffer.slice(0, -1);
+  renderPinPadState();
 }
 
 function clearAuthSession() {
   state.authToken = null;
   state.currentUser = null;
   localStorage.removeItem(AUTH_TOKEN_KEY);
-  localStorage.removeItem(AUTH_USER_KEY);
   sessionStorage.removeItem(AUTH_TOKEN_KEY);
-  sessionStorage.removeItem(AUTH_USER_KEY);
-  const passEl = document.getElementById("inpLoginPass");
-  if (passEl) passEl.value = "";
-  const errEl = document.getElementById("loginErrorBox");
-  if (errEl) {
-    errEl.textContent = "";
-    errEl.classList.add("hidden");
-  }
+  localStorage.removeItem(LEGACY_AUTH_TOKEN_KEY);
+  localStorage.removeItem(LEGACY_AUTH_USER_KEY);
+  sessionStorage.removeItem(LEGACY_AUTH_TOKEN_KEY);
+  sessionStorage.removeItem(LEGACY_AUTH_USER_KEY);
+  resetPinBuffer(true);
   document.getElementById("authLoginOverlay")?.classList.remove("hidden");
-}
-
-function updateActiveUserUi() {
-  const lbl = document.getElementById("activeUserLabel");
-  if (lbl && state.currentUser?.username) {
-    lbl.textContent = state.currentUser.username;
-  }
 }
 
 async function checkAuthAndBoot() {
@@ -5170,8 +5240,7 @@ async function checkAuthAndBoot() {
     }
     const data = await r.json();
     state.authToken = tok;
-    state.currentUser = data.user || { username: "Momentum", role: "admin" };
-    updateActiveUserUi();
+    state.currentUser = data.user || { username: "Acceso PIN", role: "admin", mode: "pin" };
     document.getElementById("authLoginOverlay")?.classList.add("hidden");
     await startGeoAuWorkspace();
   } catch (_) {
@@ -5180,69 +5249,108 @@ async function checkAuthAndBoot() {
 }
 
 function bindAuthAndUserEvents() {
-  document.getElementById("loginForm")?.addEventListener("submit", handleLoginSubmit);
-
-  document.getElementById("btnTogglePassVis")?.addEventListener("click", () => {
-    const inp = document.getElementById("inpLoginPass");
-    if (!inp) return;
-    inp.type = inp.type === "password" ? "text" : "password";
+  const keypad = document.getElementById("pinKeypad");
+  keypad?.querySelectorAll("[data-pin-digit]").forEach((btn) => {
+    btn.addEventListener("click", () => appendPinDigit(btn.dataset.pinDigit));
   });
-
+  document.getElementById("btnPinBackspace")?.addEventListener("click", backspacePinDigit);
+  document.getElementById("btnPinKeySubmit")?.addEventListener("click", () => submitPinLogin());
+  document.getElementById("btnSubmitLogin")?.addEventListener("click", () => submitPinLogin());
+  document.getElementById("btnPinThemeToggle")?.addEventListener("click", () => {
+    document.getElementById("btnTheme")?.click();
+  });
   document.getElementById("btnLogout")?.addEventListener("click", handleLogout);
-  document.getElementById("btnOpenUsersModal")?.addEventListener("click", openUsersModal);
-  document.getElementById("btnCloseUsersModal")?.addEventListener("click", () => {
-    document.getElementById("usersModal")?.classList.add("hidden");
+
+  // Soporte de teclado físico y navegación con flechas (estilo control remoto / D-Pad)
+  window.addEventListener("keydown", (event) => {
+    const overlay = document.getElementById("authLoginOverlay");
+    if (!overlay || overlay.classList.contains("hidden")) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+    if (/^[0-9]$/.test(event.key)) {
+      event.preventDefault();
+      appendPinDigit(event.key);
+      return;
+    }
+    if (event.key === "Backspace") {
+      event.preventDefault();
+      backspacePinDigit();
+      return;
+    }
+
+    const keys = Array.from(document.querySelectorAll("#pinKeypad .pin-key"));
+    const active = document.activeElement;
+    const focusedIndex = keys.indexOf(active);
+    if (["ArrowRight", "ArrowLeft", "ArrowUp", "ArrowDown"].includes(event.key)) {
+      if (focusedIndex === -1) {
+        event.preventDefault();
+        keys[0]?.focus();
+        return;
+      }
+      const col = focusedIndex % 3;
+      const row = Math.floor(focusedIndex / 3);
+      let nextIdx = focusedIndex;
+      if (event.key === "ArrowRight") nextIdx = row * 3 + ((col + 1) % 3);
+      else if (event.key === "ArrowLeft") nextIdx = row * 3 + ((col + 2) % 3);
+      else if (event.key === "ArrowDown") nextIdx = ((row + 1) % 4) * 3 + col;
+      else if (event.key === "ArrowUp") nextIdx = ((row + 3) % 4) * 3 + col;
+      event.preventDefault();
+      keys[nextIdx]?.focus();
+      return;
+    }
+
+    if (event.key === "Enter") {
+      const isKeypadOrInput = active && (active.classList?.contains("pin-key") || active.tagName === "INPUT" || active.tagName === "BUTTON");
+      if (isKeypadOrInput) return;
+      event.preventDefault();
+      submitPinLogin();
+    }
   });
-  document.getElementById("createUserForm")?.addEventListener("submit", handleCreateUser);
+
+  renderPinPadState();
 }
 
-async function handleLoginSubmit(ev) {
-  ev.preventDefault();
+async function submitPinLogin() {
+  if (state.pinSubmitting) return;
+  if (state.pinBuffer.length !== PIN_LENGTH) {
+    setPinError("Ingresa un PIN de 4 dígitos.");
+    return;
+  }
   // Iniciar captura GPS dentro del gesto de clic del usuario para compatibilidad móvil iOS/Android
   beginDeviceGpsCapture();
-  const username = (document.getElementById("inpLoginUser")?.value || "").trim();
-  const password = document.getElementById("inpLoginPass")?.value || "";
   const remember = document.getElementById("chkRememberSession")?.checked ?? true;
-  const errBox = document.getElementById("loginErrorBox");
-  const btn = document.getElementById("btnSubmitLogin");
-
-  if (errBox) {
-    errBox.classList.add("hidden");
-    errBox.textContent = "";
-  }
-  if (btn) btn.disabled = true;
+  state.pinSubmitting = true;
+  setPinError("");
+  renderPinPadState();
 
   try {
     const r = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ pin: state.pinBuffer, remember }),
     });
-    const out = await r.json();
+    const out = await r.json().catch(() => ({}));
     if (!r.ok || !out.authenticated) {
-      if (errBox) {
-        errBox.textContent = out.detail || "Usuario o clave incorrectos.";
-        errBox.classList.remove("hidden");
-      }
+      state.pinBuffer = "";
+      setPinError(out.detail || "PIN incorrecto");
       return;
     }
 
     saveAuthSession(out.token, out.user, remember);
+    state.pinBuffer = "";
     document.getElementById("authLoginOverlay")?.classList.add("hidden");
-    showToast(`Bienvenido, ${out.user.username}`);
+    showToast("Acceso concedido · GeoAuV2");
     await startGeoAuWorkspace();
-  } catch (err) {
-    if (errBox) {
-      errBox.textContent = "Error de conexión al validar credenciales.";
-      errBox.classList.remove("hidden");
-    }
+  } catch (_) {
+    setPinError("No fue posible verificar el acceso. Intenta de nuevo.");
   } finally {
-    if (btn) btn.disabled = false;
+    state.pinSubmitting = false;
+    renderPinPadState();
   }
 }
 
 function handleLogout() {
-  ["usersModal", "methodologyModal", "guideModal", "cloudModal", "reportPreviewModal"].forEach((mid) => {
+  ["methodologyModal", "guideModal", "cloudModal", "reportPreviewModal"].forEach((mid) => {
     document.getElementById(mid)?.classList.add("hidden");
   });
   clearDistanceMeasurement();
@@ -5250,143 +5358,8 @@ function handleLogout() {
     switchMobileView("map");
   }
   clearAuthSession();
-  showToast("Sesión cerrada correctamente.");
+  showToast("Sesión cerrada. Ingresa el PIN para volver a entrar.");
 }
-
-async function openUsersModal() {
-  if (!state.authToken) {
-    clearAuthSession();
-    return;
-  }
-  document.getElementById("usersModal")?.classList.remove("hidden");
-  const msg = document.getElementById("userCreateMsg");
-  if (msg) msg.classList.add("hidden");
-  await loadUsersList();
-}
-
-async function loadUsersList() {
-  const wrap = document.getElementById("usersTableWrap");
-  const countBadge = document.getElementById("usersCountBadge");
-  if (!wrap) return;
-  wrap.innerHTML = "<p class='muted-note'>Cargando usuarios...</p>";
-
-  try {
-    const r = await fetch("/api/auth/users", {
-      headers: { Authorization: `Bearer ${state.authToken}` },
-    });
-    if (r.status === 401) {
-      clearAuthSession();
-      return;
-    }
-    const data = await r.json();
-    const users = data.users || [];
-    if (countBadge) countBadge.textContent = `${users.length} cuenta(s)`;
-
-    const roleLabels = {
-      admin: "Administrador",
-      geologo: "Geólogo",
-      operador: "Campo",
-      lector: "Lectura",
-    };
-
-    const rowsHtml = users
-      .map((u) => {
-        const uname = escapeHtmlStr(u.username);
-        const fname = escapeHtmlStr(u.full_name || u.username);
-        const rLbl = roleLabels[u.role] || escapeHtmlStr(u.role);
-        const cby = escapeHtmlStr(u.created_by || "Sistema");
-        const safeJsUser = JSON.stringify(String(u.username));
-        const actionCell = u.is_primary
-          ? `<span class="status-chip activo">Principal</span>`
-          : `<button type="button" class="btn-xs" style="color:#fca5a5;border-color:rgba(239,68,68,0.5);" onclick='deleteAppUser(${safeJsUser})'>🗑 Eliminar</button>`;
-        return `<tr>
-          <td><strong>${uname}</strong></td>
-          <td>${fname}</td>
-          <td><span class="pill">${rLbl}</span></td>
-          <td>${cby}</td>
-          <td>${actionCell}</td>
-        </tr>`;
-      })
-      .join("");
-
-    wrap.innerHTML = `
-      <table class="data-table">
-        <thead>
-          <tr><th>Usuario</th><th>Nombre</th><th>Perfil</th><th>Creado por</th><th>Estado</th></tr>
-        </thead>
-        <tbody>${rowsHtml || "<tr><td colspan='5'>Sin usuarios registrados</td></tr>"}</tbody>
-      </table>
-    `;
-  } catch (err) {
-    wrap.innerHTML = `<p class="muted-note">Error cargando usuarios: ${escapeHtmlStr(err.message)}</p>`;
-  }
-}
-
-async function handleCreateUser(ev) {
-  ev.preventDefault();
-  const username = (document.getElementById("inpNewUsername")?.value || "").trim();
-  const fullName = (document.getElementById("inpNewFullName")?.value || "").trim();
-  const password = document.getElementById("inpNewPassword")?.value || "";
-  const role = document.getElementById("selNewUserRole")?.value || "admin";
-  const msgEl = document.getElementById("userCreateMsg");
-  const btn = document.getElementById("btnCreateUser");
-
-  if (msgEl) msgEl.classList.add("hidden");
-  if (btn) btn.disabled = true;
-
-  try {
-    const r = await fetch("/api/auth/users", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${state.authToken}`,
-      },
-      body: JSON.stringify({ username, password, full_name: fullName, role }),
-    });
-    const out = await r.json();
-    if (!r.ok || !out.created) {
-      if (msgEl) {
-        msgEl.textContent = out.detail || "No se pudo crear el usuario.";
-        msgEl.className = "user-create-msg err";
-      }
-      return;
-    }
-
-    if (msgEl) {
-      msgEl.textContent = `Usuario "${out.user.username}" creado. Ya puede ingresar a GeoAuV2.`;
-      msgEl.className = "user-create-msg ok";
-    }
-    document.getElementById("createUserForm")?.reset();
-    await loadUsersList();
-    showToast(`Usuario ${out.user.username} habilitado`);
-  } catch (err) {
-    if (msgEl) {
-      msgEl.textContent = "Error de red al crear el usuario.";
-      msgEl.className = "user-create-msg err";
-    }
-  } finally {
-    if (btn) btn.disabled = false;
-  }
-}
-
-window.deleteAppUser = async function (username) {
-  if (!username || username.toLowerCase() === "momentum") return;
-  try {
-    const r = await fetch(`/api/auth/users/${encodeURIComponent(username)}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${state.authToken}` },
-    });
-    if (r.ok) {
-      showToast(`Usuario ${username} eliminado`);
-      await loadUsersList();
-    } else {
-      const out = await r.json();
-      showToast(out.detail || "No se pudo eliminar el usuario");
-    }
-  } catch (_) {
-    showToast("Error eliminando usuario");
-  }
-};
 
 /* ============================================================================
    12. Utilidades Globales Compartidas: Terreno, Medición, Polígono, PDF y Menú Clic Derecho
@@ -5639,8 +5612,7 @@ function bindMobileMinimalUI() {
     btn.addEventListener("click", () => {
       const act = btn.dataset.mmenu;
       moreMenu.classList.add("hidden");
-      if (act === "users") document.getElementById("btnOpenUsersModal")?.click();
-      else if (act === "theme") document.getElementById("btnTheme")?.click();
+      if (act === "theme") document.getElementById("btnTheme")?.click();
       else if (act === "sources") openMethodologyModal("sources");
       else if (act === "guide") document.getElementById("guideModal")?.classList.remove("hidden");
       else if (act === "logout") document.getElementById("btnLogout")?.click();

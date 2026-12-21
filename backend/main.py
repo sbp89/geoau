@@ -2,16 +2,18 @@
 Servidor Principal FastAPI — GeoAuV2
 Plataforma Inteligente de Prospección Aurífera Multisensor, IA Geocientífica, Geofísica 3D y Catastro Minero.
 """
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import datetime
 import math
 import os
+import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 import numpy as np
 from PIL import Image, ImageDraw
@@ -31,11 +33,10 @@ from backend.config import (
     YOLO_MINERAL_MODELS,
 )
 from backend.core.auth_manager import (
-    authenticate_user,
+    SESSION_DURATION_REMEMBER_SECONDS,
+    SESSION_DURATION_SHORT_SECONDS,
     create_session_token,
-    create_user,
-    delete_user,
-    list_users,
+    verify_pin,
     verify_session_token,
 )
 from backend.core.cog_reader import fetch_jrc_paleochannel_cog, fetch_sentinel1_sar_rtc_cog
@@ -87,10 +88,9 @@ from backend.core.targets_validation import (
 )
 from backend.models import (
     AnalysisRequest,
-    CreateUserRequest,
     GEEScriptRequest,
-    LoginRequest,
     MagnetometryRequest,
+    PinLoginRequest,
     ProjectSaveRequest,
 )
 from backend.services.anm_service import ANMService
@@ -128,9 +128,44 @@ PUBLIC_DIR = os.path.join(ROOT_DIR, "public")
 ANALYSIS_GRID_SIZE = 88
 
 
+PIN_MAX_FAILED_ATTEMPTS = 8
+PIN_WINDOW_SECONDS = 5 * 60
+_PIN_FAILED_ATTEMPTS_BY_IP: Dict[str, List[float]] = {}
+_AUTH_NO_STORE_HEADERS = {
+    "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+}
+
+
+def _reset_pin_rate_limits() -> None:
+    _PIN_FAILED_ATTEMPTS_BY_IP.clear()
+
+
+def _client_ip_from_request(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        first = forwarded.split(",", 1)[0].strip()
+        if first:
+            return first
+    real_ip = (request.headers.get("x-real-ip") or "").strip()
+    if real_ip:
+        return real_ip
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+
+
+def _recent_pin_failures(ip: str, now_ts: float) -> List[float]:
+    recent = [ts for ts in _PIN_FAILED_ATTEMPTS_BY_IP.get(ip, []) if (now_ts - ts) < PIN_WINDOW_SECONDS]
+    if recent:
+        _PIN_FAILED_ATTEMPTS_BY_IP[ip] = recent
+    else:
+        _PIN_FAILED_ATTEMPTS_BY_IP.pop(ip, None)
+    return recent
+
+
 def _require_bearer_user(authorization: str | None) -> Dict[str, Any]:
     if not authorization or not authorization.lower().startswith("bearer "):
-        raise HTTPException(status_code=401, detail="Sesión requerida. Inicie sesión primero.")
+        raise HTTPException(status_code=401, detail="Sesión requerida. Ingrese el PIN de acceso primero.")
     token = authorization.split(" ", 1)[1].strip()
     claims = verify_session_token(token)
     if not claims:
@@ -139,66 +174,54 @@ def _require_bearer_user(authorization: str | None) -> Dict[str, Any]:
 
 
 @app.post("/api/auth/login")
-async def api_auth_login(req: LoginRequest) -> Dict[str, Any]:
-    user = authenticate_user(req.username, req.password)
-    if not user:
-        raise HTTPException(status_code=401, detail="Usuario o clave incorrectos")
-    token = create_session_token(user["username"], user.get("role", "admin"))
-    return {
-        "authenticated": True,
-        "token": token,
-        "user": user,
-    }
+async def api_auth_login(req: PinLoginRequest, request: Request) -> JSONResponse:
+    ip = _client_ip_from_request(request)
+    now_ts = time.monotonic()
+    recent_failures = _recent_pin_failures(ip, now_ts)
+    if len(recent_failures) >= PIN_MAX_FAILED_ATTEMPTS:
+        return JSONResponse(
+            status_code=429,
+            content={"detail": "Demasiados intentos fallidos. Espera 5 minutos antes de volver a intentar."},
+            headers=_AUTH_NO_STORE_HEADERS,
+        )
+
+    if not verify_pin(req.pin):
+        _PIN_FAILED_ATTEMPTS_BY_IP[ip] = [*recent_failures, now_ts]
+        await asyncio.sleep(0.25)
+        return JSONResponse(
+            status_code=401,
+            content={"detail": "PIN incorrecto"},
+            headers=_AUTH_NO_STORE_HEADERS,
+        )
+
+    _PIN_FAILED_ATTEMPTS_BY_IP.pop(ip, None)
+    ttl_seconds = SESSION_DURATION_REMEMBER_SECONDS if req.remember else SESSION_DURATION_SHORT_SECONDS
+    token = create_session_token(ttl_seconds=ttl_seconds)
+    return JSONResponse(
+        status_code=200,
+        content={
+            "authenticated": True,
+            "auth_mode": "pin",
+            "token": token,
+            "ttl_seconds": ttl_seconds,
+            "user": {"username": "Acceso PIN", "role": "admin", "mode": "pin"},
+        },
+        headers=_AUTH_NO_STORE_HEADERS,
+    )
 
 
 @app.get("/api/auth/me")
-async def api_auth_me(authorization: str | None = Header(default=None)) -> Dict[str, Any]:
+async def api_auth_me(authorization: str | None = Header(default=None)) -> JSONResponse:
     claims = _require_bearer_user(authorization)
-    return {
-        "authenticated": True,
-        "user": claims,
-    }
-
-
-@app.get("/api/auth/users")
-async def api_auth_list_users(authorization: str | None = Header(default=None)) -> Dict[str, Any]:
-    _require_bearer_user(authorization)
-    users = list_users()
-    return {"count": len(users), "users": users}
-
-
-@app.post("/api/auth/users")
-async def api_auth_create_user(
-    req: CreateUserRequest,
-    authorization: str | None = Header(default=None),
-) -> Dict[str, Any]:
-    claims = _require_bearer_user(authorization)
-    try:
-        new_user = create_user(
-            username=req.username,
-            password=req.password,
-            full_name=req.full_name or "",
-            role=req.role,
-            created_by=claims["username"],
-        )
-        return {"created": True, "user": new_user}
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-
-
-@app.delete("/api/auth/users/{username}")
-async def api_auth_delete_user(
-    username: str,
-    authorization: str | None = Header(default=None),
-) -> Dict[str, Any]:
-    _require_bearer_user(authorization)
-    try:
-        deleted = delete_user(username)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    if not deleted:
-        raise HTTPException(status_code=404, detail="Usuario no encontrado.")
-    return {"deleted": True, "username": username}
+    return JSONResponse(
+        status_code=200,
+        content={
+            "authenticated": True,
+            "auth_mode": "pin",
+            "user": claims,
+        },
+        headers=_AUTH_NO_STORE_HEADERS,
+    )
 
 
 @app.get("/api/health")

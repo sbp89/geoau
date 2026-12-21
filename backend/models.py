@@ -131,13 +131,6 @@ class ProjectSaveRequest(BaseModel):
     config_json: Dict[str, Any] = Field(default_factory=dict)
 
 
-class LoginRequest(BaseModel):
-    username: str = Field(min_length=1, max_length=60)
-    password: str = Field(min_length=1, max_length=128)
-
-
-class CreateUserRequest(BaseModel):
-    username: str = Field(min_length=3, max_length=60)
-    password: str = Field(min_length=4, max_length=128)
-    full_name: Optional[str] = Field(default="", max_length=120)
-    role: str = Field(default="admin")
+class PinLoginRequest(BaseModel):
+    pin: str = Field(min_length=4, max_length=4, pattern=r"^\d{4}$")
+    remember: bool = Field(default=True)

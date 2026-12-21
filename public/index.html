@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="/css/styles.css?v=2.9.5" />
+  <link rel="stylesheet" href="/css/styles.css?v=2.9.6" />
 </head>
 <body class="simple-mode">
   <!-- Barra Superior Ejecutiva -->
@@ -72,9 +72,6 @@
       </button>
 
       <button id="btnOpenGuide" class="btn-icon" title="Guía visual: cómo leer la escala de colores de oro">?</button>
-      <button id="btnOpenUsersModal" class="btn-ghost" title="Administrar y crear nuevos usuarios de acceso">
-        <span class="hide-xs">👥 Usuarios (<span id="activeUserLabel">Momentum</span>)</span><span class="show-xs-inline">👥</span>
-      </button>
       <button id="btnLogout" class="btn-ghost" title="Cerrar sesión y bloquear acceso">
         <span class="hide-xs">🚪 Salir</span><span class="show-xs-inline">🚪</span>
       </button>
@@ -651,7 +648,6 @@
         <div class="cmb-group" style="position:relative;">
           <button type="button" id="btnSimpleLayers" class="cmb-btn" title="Capas de oro, corredores bajo dosel y restricciones RUNAP/ANM">✨ Capas ▾</button>
           <button type="button" id="btnSimpleResult" class="cmb-btn active" title="Mostrar u ocultar panel derecho de resultados">📊 Resultado</button>
-          <button type="button" id="btnSimpleUsers" class="cmb-btn" title="Administrar usuarios de acceso">👥</button>
           <button type="button" id="btnSimpleTheme" class="cmb-btn" title="Cambiar tema Oscuro / Claro">☀</button>
           <button type="button" id="btnSimpleLogout" class="cmb-btn" title="Cerrar sesión">🚪</button>
 
@@ -801,7 +797,6 @@
       </div>
 
       <div id="mobileMoreMenu" class="mobile-more-menu mobile-only hidden" role="menu" aria-label="Opciones rápidas">
-        <button type="button" class="mmm-item" data-mmenu="users" role="menuitem">👥 Usuarios</button>
         <button type="button" class="mmm-item" data-mmenu="theme" role="menuitem">🌗 Cambiar tema</button>
         <button type="button" class="mmm-item" data-mmenu="sources" role="menuitem">🔬 Fuentes satelitales</button>
         <button type="button" class="mmm-item" data-mmenu="guide" role="menuitem">📖 Guía rápida</button>
@@ -1113,60 +1108,6 @@
     </div>
   </div>
 
-  <!-- Modal de Gestión y Creación de Usuarios -->
-  <div id="usersModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="usersModalTitle">
-    <div class="modal-card modal-wide">
-      <div class="row-between">
-        <div>
-          <h2 id="usersModalTitle" style="margin:0;">👥 Control de Acceso y Usuarios — GeoAuV2</h2>
-          <small class="muted-note">Cree nuevas cuentas autorizadas para ingresar a la plataforma o administre las existentes.</small>
-        </div>
-        <button type="button" id="btnCloseUsersModal" class="btn-icon" aria-label="Cerrar">✕</button>
-      </div>
-
-      <div class="modal-scroll users-modal-grid">
-        <div class="card-block">
-          <h3>➕ Crear Nuevo Usuario</h3>
-          <form id="createUserForm" class="users-create-form">
-            <label>Nombre de Usuario (mín. 3 caracteres)
-              <input type="text" id="inpNewUsername" placeholder="Ej. GeologoNorte" minlength="3" maxlength="60" required autocomplete="off" />
-            </label>
-            <label>Nombre Completo / Área
-              <input type="text" id="inpNewFullName" placeholder="Ej. Carlos Pérez · Exploración" maxlength="120" autocomplete="off" />
-            </label>
-            <div class="form-grid-2">
-              <label>Clave de Ingreso (mín. 4 caracteres)
-                <input type="password" id="inpNewPassword" placeholder="Clave segura" minlength="4" maxlength="128" required autocomplete="new-password" />
-              </label>
-              <label>Perfil / Rol
-                <select id="selNewUserRole">
-                  <option value="admin">Administrador (Acceso Total)</option>
-                  <option value="geologo">Geólogo / Exploración</option>
-                  <option value="operador">Operador de Campo</option>
-                  <option value="lector">Consulta / Lectura</option>
-                </select>
-              </label>
-            </div>
-            <button type="submit" id="btnCreateUser" class="btn-primary simple-run-btn">
-              <span>✅ Crear Usuario Autorizado</span>
-            </button>
-            <div id="userCreateMsg" class="user-create-msg hidden"></div>
-          </form>
-        </div>
-
-        <div class="card-block">
-          <div class="row-between" style="margin-bottom:8px;">
-            <h3 style="margin:0;">🔑 Usuarios Habilitados</h3>
-            <span id="usersCountBadge" class="pill">--</span>
-          </div>
-          <div id="usersTableWrap" class="table-scroll">
-            <p class="muted-note">Cargando lista de usuarios...</p>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
   <!-- Modal Integrado de Vista Previa e Impresión PDF del Informe -->
   <div id="reportPreviewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="reportModalTitle">
     <div class="modal-card modal-report-wide">
@@ -1187,43 +1128,53 @@
     </div>
   </div>
 
-  <!-- Pantalla de Login Seguro (Bloqueo de Ingresos No Autorizados) -->
+  <!-- Pantalla de Acceso por PIN de 4 dígitos (Bloqueo de Ingresos No Autorizados) -->
   <div id="authLoginOverlay" class="auth-overlay" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle">
-    <div class="auth-card">
-      <div class="auth-brand">
-        <div class="brand-icon auth-logo-icon" aria-hidden="true">Au</div>
-        <div>
-          <h1 id="loginModalTitle">GeoAuV2 · Acceso Restringido</h1>
-          <p>Plataforma Satelital de Prospección Aurífera</p>
-        </div>
+    <div class="auth-card pin-auth-card">
+      <button type="button" id="btnPinThemeToggle" class="pin-theme-btn" title="Cambiar a modo día / noche" aria-label="Cambiar tema">☀</button>
+
+      <div class="pin-brand-center">
+        <div class="brand-icon pin-logo-icon" aria-hidden="true">Au</div>
+        <h1 id="loginModalTitle">GeoAuV2</h1>
+        <p class="pin-subtitle">🔒 Ingresa el PIN de 4 dígitos</p>
       </div>
 
-      <form id="loginForm" class="auth-form">
-        <label>Usuario
-          <input type="text" id="inpLoginUser" placeholder="Ingrese su usuario" autocomplete="username" required />
-        </label>
+      <div id="pinDotDisplay" class="pin-dots-box" aria-live="polite" aria-label="PIN ingresado: 0 de 4 dígitos">
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+      </div>
 
-        <label>Clave de Acceso
-          <div class="auth-input-wrap">
-            <input type="password" id="inpLoginPass" placeholder="Ingrese su clave" autocomplete="current-password" required />
-            <button type="button" id="btnTogglePassVis" class="btn-xs-ghost auth-eye-btn" title="Mostrar / ocultar clave" aria-label="Mostrar clave">👁️</button>
-          </div>
-        </label>
+      <div class="pin-feedback">
+        <div id="loginErrorBox" class="auth-error hidden" role="alert"></div>
+        <span id="pinHintText" class="pin-hint-text">Usa el teclado numérico o toca los números</span>
+      </div>
 
-        <label class="auth-remember">
+      <div id="pinKeypad" class="pin-keypad" role="group" aria-label="Teclado numérico de PIN">
+        <button type="button" class="pin-key" data-pin-digit="1">1</button>
+        <button type="button" class="pin-key" data-pin-digit="2">2</button>
+        <button type="button" class="pin-key" data-pin-digit="3">3</button>
+        <button type="button" class="pin-key" data-pin-digit="4">4</button>
+        <button type="button" class="pin-key" data-pin-digit="5">5</button>
+        <button type="button" class="pin-key" data-pin-digit="6">6</button>
+        <button type="button" class="pin-key" data-pin-digit="7">7</button>
+        <button type="button" class="pin-key" data-pin-digit="8">8</button>
+        <button type="button" class="pin-key" data-pin-digit="9">9</button>
+        <button type="button" id="btnPinBackspace" class="pin-key pin-key-back" data-pin-action="backspace" aria-label="Borrar último dígito" disabled>⌫ Borrar</button>
+        <button type="button" class="pin-key" data-pin-digit="0">0</button>
+        <button type="button" id="btnPinKeySubmit" class="pin-key pin-key-enter" data-pin-action="submit" disabled>Entrar</button>
+      </div>
+
+      <div class="pin-actions-foot">
+        <label class="auth-remember pin-remember">
           <input type="checkbox" id="chkRememberSession" checked />
-          <span>Mantener sesión iniciada en este navegador</span>
+          <span>🛡️ Recordar este dispositivo (90 días)</span>
         </label>
 
-        <div id="loginErrorBox" class="auth-error hidden"></div>
-
-        <button type="submit" id="btnSubmitLogin" class="btn-primary auth-submit-btn">
-          <span>🔐 Ingresar a GeoAuV2</span>
+        <button type="button" id="btnSubmitLogin" class="btn-primary auth-submit-btn pin-submit-btn" disabled>
+          <span>🔐 Ingresar</span>
         </button>
-      </form>
-
-      <div class="auth-footer-note">
-        Acceso protegido contra ingresos indeseados. Gestione usuarios adicionales una vez dentro desde <strong>👥 Usuarios</strong>.
       </div>
     </div>
   </div>
@@ -1287,6 +1238,6 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="/js/app.js?v=2.9.5"></script>
+  <script src="/js/app.js?v=2.9.6"></script>
 </body>
 </html>

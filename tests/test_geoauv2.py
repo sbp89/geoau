@@ -303,7 +303,9 @@ class TestGeoAuV2CoreAndAPI(unittest.TestCase):
         self.assertIn("methodologyModal", r_root.text)
         self.assertIn("mobileBottomNav", r_root.text)
         self.assertIn("authLoginOverlay", r_root.text)
-        self.assertIn("usersModal", r_root.text)
+        self.assertIn("pinKeypad", r_root.text)
+        self.assertIn("pinDotDisplay", r_root.text)
+        self.assertNotIn("usersModal", r_root.text)
         self.assertIn("btnMeasureDist", r_root.text)
         self.assertIn("measureReadoutCard", r_root.text)
         for clean_id in (
@@ -544,58 +546,49 @@ class TestGeoAuV2CoreAndAPI(unittest.TestCase):
         self.assertIn("verdictSubsurfacePill", r_root.text)
         self.assertIn("paleo_subsurface", r_root.text)
 
-    def test_auth_login_and_user_creation_lifecycle(self) -> None:
-        # 1. Sin token debe rechazar acceso a /api/auth/me y /api/auth/users
+    def test_pin_auth_login_lifecycle(self) -> None:
+        from backend.main import _reset_pin_rate_limits
+        _reset_pin_rate_limits()
+
+        # 1. Sin token debe rechazar acceso a /api/auth/me
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
-        self.assertEqual(self.client.get("/api/auth/users").status_code, 401)
 
-        # 2. Clave errónea debe responder 401
-        r_bad = self.client.post("/api/auth/login", json={"username": "Momentum", "password": "Momentum1"})
+        # 2. PIN inválido debe responder 401
+        r_bad = self.client.post("/api/auth/login", json={"pin": "1234", "remember": True})
         self.assertEqual(r_bad.status_code, 401)
+        self.assertIn("PIN incorrecto", r_bad.json().get("detail", ""))
 
-        # 3. Credenciales correctas Momentum / Momentum1.
-        r_ok = self.client.post("/api/auth/login", json={"username": "Momentum", "password": "Momentum1."})
+        # 3. Longitud o formato inválido debe responder 422
+        self.assertEqual(self.client.post("/api/auth/login", json={"pin": "777"}).status_code, 422)
+        self.assertEqual(self.client.post("/api/auth/login", json={"pin": "abcd"}).status_code, 422)
+
+        # 4. PIN correcto 7777 con remember=True -> 90 días
+        r_ok = self.client.post("/api/auth/login", json={"pin": "7777", "remember": True})
         self.assertEqual(r_ok.status_code, 200)
         login_data = r_ok.json()
         self.assertTrue(login_data["authenticated"])
-        self.assertEqual(login_data["user"]["username"], "Momentum")
+        self.assertEqual(login_data["auth_mode"], "pin")
+        self.assertEqual(login_data["ttl_seconds"], 90 * 86400)
         token = login_data["token"]
         headers = {"Authorization": f"Bearer {token}"}
 
-        # 4. Verificar sesión /api/auth/me y listado /api/auth/users
-        self.assertEqual(self.client.get("/api/auth/me", headers=headers).status_code, 200)
-        r_list = self.client.get("/api/auth/users", headers=headers)
-        self.assertEqual(r_list.status_code, 200)
-        self.assertTrue(any(u["username"] == "Momentum" for u in r_list.json()["users"]))
+        # 5. Verificar sesión /api/auth/me válida
+        r_me = self.client.get("/api/auth/me", headers=headers)
+        self.assertEqual(r_me.status_code, 200)
+        self.assertTrue(r_me.json()["authenticated"])
 
-        # 5. Crear un nuevo usuario y comprobar que puede iniciar sesión
-        new_uname = "ExploraTestUser"
-        self.client.delete(f"/api/auth/users/{new_uname}", headers=headers)
-        r_create = self.client.post(
-            "/api/auth/users",
-            headers=headers,
-            json={
-                "username": new_uname,
-                "password": "ClaveGeo2026.",
-                "full_name": "Geólogo de Prueba",
-                "role": "geologo",
-            },
-        )
-        self.assertEqual(r_create.status_code, 200)
-        self.assertTrue(r_create.json()["created"])
+        # 6. Token adulterado debe responder 401
+        bad_headers = {"Authorization": f"Bearer {token}x"}
+        self.assertEqual(self.client.get("/api/auth/me", headers=bad_headers).status_code, 401)
 
-        r_login2 = self.client.post("/api/auth/login", json={"username": new_uname, "password": "ClaveGeo2026."})
-        self.assertEqual(r_login2.status_code, 200)
-        self.assertTrue(r_login2.json()["authenticated"])
-        self.assertEqual(r_login2.json()["user"]["username"], new_uname)
+        # 7. remember=False -> sesión corta de 12 horas
+        r_short = self.client.post("/api/auth/login", json={"pin": "7777", "remember": False})
+        self.assertEqual(r_short.status_code, 200)
+        self.assertEqual(r_short.json()["ttl_seconds"], 12 * 3600)
 
-        # 6. No se permite eliminar la cuenta principal Momentum
-        self.assertEqual(self.client.delete("/api/auth/users/Momentum", headers=headers).status_code, 400)
-
-        # 7. Limpiar usuario de prueba creado
-        r_del = self.client.delete(f"/api/auth/users/{new_uname}", headers=headers)
-        self.assertEqual(r_del.status_code, 200)
-        self.assertTrue(r_del.json()["deleted"])
+        # 8. Endpoints obsoletos de gestión de usuarios ya no deben existir
+        self.assertEqual(self.client.get("/api/auth/users", headers=headers).status_code, 404)
+        _reset_pin_rate_limits()
 
     def test_prefeasibility_rigor_nan_urban_alluvial_isolation_and_audit(self) -> None:
         # 1. Máscara urbana: mitad roca alterada expuesta, mitad concreto/techo urbano brillante
