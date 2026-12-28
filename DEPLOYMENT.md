@@ -3,7 +3,7 @@
 La plataforma **GeoAu** opera en producción en **`https://geoau.app`** con la siguiente arquitectura:
 
 - **Backend y Frontend (FastAPI + uvicorn):** alojado en VPS **Ubuntu 24.04 + CloudPanel** (`Reverse Proxy` hacia `http://127.0.0.1:8000`) detrás de **Cloudflare** (`Proxied`, SSL `Full (Strict)`, `Always Use HTTPS`).
-- **Entorno Python aislado sin root:** **`uv`** instalado en espacio de usuario (`/home/geoau/.local/bin/uv`), gestionando `.venv` sobre `/usr/bin/python3.12` (el servidor no incluye `pip`/`ensurepip` global).
+- **Entorno Python aislado sin root:** **`uv`** instalado en espacio de usuario (`~/.local/bin/uv` del usuario SSH `geo-au`), gestionando `.venv` sobre `/usr/bin/python3.12` (el servidor no incluye `pip`/`ensurepip` global).
 - **Gestión del proceso y resiliencia:** [`scripts/geoau-service.sh`](scripts/geoau-service.sh) (`start`, `stop`, `restart`, `status`, `ensure`) con `flock`, rotación de logs (>20 MB) y watchdog en `crontab` (`@reboot` y cada 2 minutos).
 - **Base de datos y persistencia:** **Supabase Cloud** (proyecto `srigpcynpkybntclrume`; las tablas físicas `geoauv2_*` se conservan intactas).
 - **Sincronización catastral diaria:** tarea `crontab` (`0 6 * * *`) ejecutando [`scripts/cron-sync-mining.sh`](scripts/cron-sync-mining.sh) contra `/api/cron/sync-mining`.
@@ -16,7 +16,7 @@ La plataforma **GeoAu** opera en producción en **`https://geoau.app`** con la s
 Cada `git push` a la rama `main` ejecuta automáticamente el workflow **`.github/workflows/deploy-vps.yml`**:
 
 1. Se conecta por SSH (puerto `5009`) al VPS usando los secrets configurados en GitHub.
-2. Ejecuta `bash scripts/deploy-vps.sh` en `/home/geoau/htdocs/geoau.app`: actualiza `main` (`git pull --ff-only`), instala dependencias con `uv pip install -r requirements.txt` en `.venv`, reinicia `uvicorn` (`--workers 1`) y verifica `/api/health`.
+2. Ejecuta `bash scripts/deploy-vps.sh` en `/home/geoau/htdocs/www.geoau.app`: actualiza `main` (`git pull --ff-only`), instala dependencias con `uv pip install -r requirements.txt` en `.venv`, reinicia `uvicorn` (`--workers 1`) y verifica `/api/health`.
 3. Ejecuta smoke tests públicos contra `https://geoau.app/api/health` (`"status":"online"`, `"system":"GeoAu"`) y `https://geoau.app/`.
 
 También puedes dispararlo manualmente desde **GitHub → Actions → Deploy to VPS → Run workflow**.
@@ -29,9 +29,9 @@ También puedes dispararlo manualmente desde **GitHub → Actions → Deploy to 
   ```powershell
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\deploy-vps.ps1
   ```
-- **En el VPS (Linux / SSH usuario `geoau`):**
+- **En el VPS (Linux / SSH usuario `geo-au`):**
   ```bash
-  cd /home/geoau/htdocs/geoau.app
+  cd /home/geoau/htdocs/www.geoau.app
   bash scripts/deploy-vps.sh
   ```
 
@@ -41,15 +41,15 @@ También puedes dispararlo manualmente desde **GitHub → Actions → Deploy to 
 
 ```bash
 # Estado del proceso y respuesta de /api/health
-bash /home/geoau/htdocs/geoau.app/scripts/geoau-service.sh status
+bash /home/geoau/htdocs/www.geoau.app/scripts/geoau-service.sh status
 
 # Reinicio controlado
-bash /home/geoau/htdocs/geoau.app/scripts/geoau-service.sh restart
+bash /home/geoau/htdocs/www.geoau.app/scripts/geoau-service.sh restart
 
 # Logs de la aplicación y tareas programadas
-tail -n 60 /home/geoau/logs/geoau-app.log
-tail -n 30 /home/geoau/logs/service-watchdog.log
-tail -n 30 /home/geoau/logs/cron-sync-mining.log
+tail -n 60 ~/logs/geoau-app.log
+tail -n 30 ~/logs/service-watchdog.log
+tail -n 30 ~/logs/cron-sync-mining.log
 ```
 
 ---

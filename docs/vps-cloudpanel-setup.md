@@ -6,13 +6,13 @@ Guía completa para desplegar y operar **`geoau.app`** como sitio **Reverse Prox
 - **Panel CloudPanel:** `https://vps-6319160-x.dattaweb.com:8443`
 - **IPv4 del VPS:** `168.197.50.71`
 - **Puerto SSH del VPS:** `5009` *(el puerto `22` está bloqueado externamente)*
-- **Usuario y ruta del sitio:** `geoau` → `/home/geoau/htdocs/geoau.app`
+- **Usuario del sitio / SSH:** `geoau` (sitio) / `geo-au` (SSH vinculado al grupo `geoau` con symlinks `htdocs`, `logs`, `backups`) → `/home/geoau/htdocs/www.geoau.app`
 - **Reverse Proxy interno:** `http://127.0.0.1:8000`
 - **Repositorio GitHub:** `sbp89/geoau` (rama `main`)
 - **Persistencia Cloud:** Supabase Cloud (`srigpcynpkybntclrume`, tablas físicas `geoauv2_*` intactas)
 
 > **Por qué `uv` en espacio de usuario + 1 worker de `uvicorn`:**
-> El VPS es compartido (`2 vCPU`, `1.9 GiB` RAM + `2 GiB` swap) y `/usr/bin/python3.12` no dispone de `pip`/`ensurepip` global ni se requiere acceso `root`. Instalar `uv` en `/home/geoau/.local/bin/uv` permite crear `.venv` reproducible y rápido, mientras `--workers 1` acota el consumo de memoria para convivir sin fricción con los demás servicios del servidor.
+> El VPS es compartido (`2 vCPU`, `1.9 GiB` RAM + `2 GiB` swap) y `/usr/bin/python3.12` no dispone de `pip`/`ensurepip` global ni se requiere acceso `root`. Instalar `uv` en `~/.local/bin/uv` (del usuario SSH `geo-au`) permite crear `.venv` reproducible y rápido, mientras `--workers 1` acota el consumo de memoria para convivir sin fricción con los demás servicios del servidor.
 
 ---
 
@@ -37,7 +37,9 @@ En **CloudPanel (`https://vps-6319160-x.dattaweb.com:8443`) → Sites → Add Si
 - **Domain Name:** `geoau.app`
 - **Reverse Proxy Url:** `http://127.0.0.1:8000`
 - **Site User:** `geoau`
-- **Ruta creada:** `/home/geoau/htdocs/geoau.app`
+- **Ruta real creada por CloudPanel:** `/home/geoau/htdocs/www.geoau.app` *(preserva `.well-known` de Let's Encrypt)*
+
+> **Usuario SSH en CloudPanel:** si `geoau` ya existe como usuario del sitio, CloudPanel permite crear el usuario SSH `geo-au` vinculado al grupo `geoau` (con symlinks a `htdocs`, `logs` y `backups`). Usa `geo-au` para SSH, `crontab` y los secrets de GitHub Actions.
 
 ### 2.2 Generar y autorizar la llave SSH dedicada
 En Windows PowerShell (si aún no existe):
@@ -47,10 +49,10 @@ Get-Content "$env:USERPROFILE\.ssh\id_ed25519_geoau.pub"
 ```
 
 1. En CloudPanel, entra al sitio `geoau.app` → **SSH/FTP**.
-2. Habilita acceso SSH para el usuario `geoau` y agrega el contenido exacto de `id_ed25519_geoau.pub` en **SSH Keys** (`/home/geoau/.ssh/authorized_keys`).
+2. Habilita acceso SSH para el usuario `geo-au` (vinculado al grupo `geoau`) y agrega el contenido exacto de `id_ed25519_geoau.pub` en **SSH Keys** (`/home/geo-au/.ssh/authorized_keys`).
 3. Verifica la conexión por el puerto **`5009`**:
    ```powershell
-   ssh -i "$env:USERPROFILE\.ssh\id_ed25519_geoau" -p 5009 geoau@168.197.50.71 "whoami; ls -la ~/htdocs"
+   ssh -i "$env:USERPROFILE\.ssh\id_ed25519_geoau" -p 5009 geo-au@168.197.50.71 "whoami; ls -la ~/htdocs"
    ```
 
 ### 2.3 Configurar el Vhost de Nginx
@@ -76,23 +78,23 @@ Con `geoau.app` y `www.geoau.app` resolviendo a `168.197.50.71`:
 
 ## 3. Despliegue inicial en el VPS
 
-Conéctate como `geoau` (`ssh -i ... -p 5009 geoau@168.197.50.71`):
+Conéctate como `geo-au` (`ssh -i ... -p 5009 geo-au@168.197.50.71`):
 
 ```bash
 mkdir -p ~/logs ~/tmp
-cd /home/geoau/htdocs/geoau.app
+cd /home/geoau/htdocs/www.geoau.app
 
-# Respaldar contenido placeholder de CloudPanel preservando .well-known
+# Respaldar contenido placeholder de CloudPanel preservando .well-known de Let's Encrypt
 git clone https://github.com/sbp89/geoau.git .
 ```
 
 *(Si el directorio ya contiene archivos por defecto de CloudPanel, muévelos primero a un respaldo fuera de `htdocs` conservando `.well-known` si existe.)*
 
 ### 3.1 Crear `.env` en producción (`chmod 600`)
-Nunca subas `.env` ni `.env.local` a Git. Crea `/home/geoau/htdocs/geoau.app/.env`:
+Nunca subas `.env` ni `.env.local` a Git. Crea `/home/geoau/htdocs/www.geoau.app/.env`:
 
 ```bash
-cat > /home/geoau/htdocs/geoau.app/.env <<EOF
+cat > /home/geoau/htdocs/www.geoau.app/.env <<EOF
 SUPABASE_URL=https://srigpcynpkybntclrume.supabase.co
 SUPABASE_KEY=sb_publishable_your_key_here
 GEOAU_ACCESS_PIN=7777
@@ -101,7 +103,7 @@ CRON_SECRET=$(openssl rand -hex 24)
 HOST=127.0.0.1
 PORT=8000
 EOF
-chmod 600 /home/geoau/htdocs/geoau.app/.env
+chmod 600 /home/geoau/htdocs/www.geoau.app/.env
 ```
 
 Reemplaza `SUPABASE_KEY` y `GEOAU_ACCESS_PIN` por los valores reales de producción.
@@ -112,7 +114,7 @@ Reemplaza `SUPABASE_KEY` y `GEOAU_ACCESS_PIN` por los valores reales de producci
 Ejecuta el script idempotente:
 
 ```bash
-bash /home/geoau/htdocs/geoau.app/scripts/deploy-vps.sh
+bash /home/geoau/htdocs/www.geoau.app/scripts/deploy-vps.sh
 ```
 
 Este script:
@@ -127,12 +129,12 @@ Este script:
 
 ## 4. Watchdog y Cron diario (`crontab`)
 
-Como el sitio corre sin `root` (sin `systemd` de sistema), la persistencia ante reinicios y el sync diario de catastro minero se gestionan con el `crontab` del usuario `geoau` (`crontab -e`):
+Como el sitio corre sin `root` (sin `systemd` de sistema), la persistencia ante reinicios y el sync diario de catastro minero se gestionan con el `crontab` del usuario `geo-au` (`crontab -e`):
 
 ```cron
-@reboot /home/geoau/htdocs/geoau.app/scripts/geoau-service.sh ensure >> /home/geoau/logs/service-watchdog.log 2>&1
-*/2 * * * * /home/geoau/htdocs/geoau.app/scripts/geoau-service.sh ensure >> /home/geoau/logs/service-watchdog.log 2>&1
-0 6 * * * /home/geoau/htdocs/geoau.app/scripts/cron-sync-mining.sh >> /home/geoau/logs/cron-sync-mining.log 2>&1
+@reboot /home/geoau/htdocs/www.geoau.app/scripts/geoau-service.sh ensure >> /home/geoau/logs/service-watchdog.log 2>&1
+*/2 * * * * /home/geoau/htdocs/www.geoau.app/scripts/geoau-service.sh ensure >> /home/geoau/logs/service-watchdog.log 2>&1
+0 6 * * * /home/geoau/htdocs/www.geoau.app/scripts/cron-sync-mining.sh >> /home/geoau/logs/cron-sync-mining.log 2>&1
 ```
 
 - `geoau-service.sh ensure` usa `flock` para evitar condiciones de carrera: si el PID está vivo y `/api/health` responde en `<5s`, sale en silencio con código `0`; de lo contrario, reinicia el servicio y verifica salud.
@@ -148,8 +150,8 @@ El repositorio incluye el workflow [`.github/workflows/deploy-vps.yml`](../.gith
 | --- | --- |
 | `VPS_HOST` | `168.197.50.71` |
 | `VPS_PORT` | `5009` |
-| `VPS_USER` | `geoau` |
-| `VPS_APP_DIR` | `/home/geoau/htdocs/geoau.app` |
+| `VPS_USER` | `geo-au` |
+| `VPS_APP_DIR` | `/home/geoau/htdocs/www.geoau.app` |
 | `VPS_SSH_KEY` | Contenido completo de `%USERPROFILE%\.ssh\id_ed25519_geoau` |
 | `SITE_URL` | *(Opcional)* `https://geoau.app` |
 

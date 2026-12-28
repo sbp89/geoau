@@ -11,14 +11,14 @@
     .\scripts\deploy-vps.ps1
 
 .EXAMPLE
-    .\scripts\deploy-vps.ps1 -RemoteDir /home/geoau/htdocs/geoau.app -SkipSmokeTest
+    .\scripts\deploy-vps.ps1 -RemoteDir /home/geoau/htdocs/www.geoau.app -SkipSmokeTest
 #>
 [CmdletBinding()]
 param(
     [string]$VpsHost = $(if ($env:VPS_HOST) { $env:VPS_HOST } else { "168.197.50.71" }),
     [int]$VpsPort = $(if ($env:VPS_PORT) { [int]$env:VPS_PORT } else { 5009 }),
-    [string]$VpsUser = $(if ($env:VPS_USER) { $env:VPS_USER } else { "geoau" }),
-    [string]$RemoteDir = $(if ($env:VPS_APP_DIR) { $env:VPS_APP_DIR } else { "/home/geoau/htdocs/geoau.app" }),
+    [string]$VpsUser = $(if ($env:VPS_USER) { $env:VPS_USER } else { "geo-au" }),
+    [string]$RemoteDir = $(if ($env:VPS_APP_DIR) { $env:VPS_APP_DIR } else { "/home/geoau/htdocs/www.geoau.app" }),
     [string]$SshKey = $(if ($env:VPS_SSH_KEY_PATH) { $env:VPS_SSH_KEY_PATH } else { Join-Path $env:USERPROFILE ".ssh\id_ed25519_geoau" }),
     [string]$SiteUrl = $(if ($env:SITE_URL) { $env:SITE_URL } else { "https://geoau.app" }),
     [switch]$SkipSmokeTest
