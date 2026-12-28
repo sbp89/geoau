@@ -214,7 +214,7 @@ async def api_auth_login(req: PinLoginRequest, request: Request) -> JSONResponse
 
 
 @app.get("/api/auth/me")
-async def api_auth_me(authorization: str | None = Header(default=None)) -> JSONResponse:
+def api_auth_me(authorization: str | None = Header(default=None)) -> JSONResponse:
     claims = _require_bearer_user(authorization)
     return JSONResponse(
         status_code=200,
@@ -228,7 +228,7 @@ async def api_auth_me(authorization: str | None = Header(default=None)) -> JSONR
 
 
 @app.get("/api/health")
-async def api_health() -> Dict[str, Any]:
+def api_health() -> Dict[str, Any]:
     sb_status = SupabaseService.health_check()
     return {
         "status": "online",
@@ -243,7 +243,7 @@ async def api_health() -> Dict[str, Any]:
 
 
 @app.get("/api/catalog")
-async def api_catalog() -> Dict[str, Any]:
+def api_catalog() -> Dict[str, Any]:
     return {
         "presets": DISTRICT_PRESETS,
         "deposit_models": DEPOSIT_MODELS,
@@ -255,7 +255,7 @@ async def api_catalog() -> Dict[str, Any]:
 
 
 @app.get("/api/parse-coordinates")
-async def api_parse_coordinates_get(q: str = "") -> Dict[str, Any]:
+def api_parse_coordinates_get(q: str = "") -> Dict[str, Any]:
     res = parse_coordinate_string(q)
     if not res:
         return {"found": False}
@@ -263,7 +263,7 @@ async def api_parse_coordinates_get(q: str = "") -> Dict[str, Any]:
 
 
 @app.post("/api/parse-coordinates")
-async def api_parse_coordinates_post(body: Dict[str, Any]) -> Dict[str, Any]:
+def api_parse_coordinates_post(body: Dict[str, Any]) -> Dict[str, Any]:
     res = parse_coordinate_string(str((body or {}).get("query", "")))
     if not res:
         return {"found": False}
@@ -271,7 +271,7 @@ async def api_parse_coordinates_post(body: Dict[str, Any]) -> Dict[str, Any]:
 
 
 @app.get("/api/geocode")
-async def api_geocode(
+def api_geocode(
     q: str = "",
     lat: Optional[float] = None,
     lon: Optional[float] = None,
@@ -282,12 +282,18 @@ async def api_geocode(
 
 
 @app.get("/api/client-location")
-async def api_client_location(request: Request) -> Dict[str, Any]:
+def api_client_location(request: Request) -> Dict[str, Any]:
     """Respaldo aproximado de ubicación por cabeceras GeoIP (Cloudflare Managed Transform, con fallback legacy)."""
     raw_lat = request.headers.get("cf-iplatitude") or request.headers.get("x-vercel-ip-latitude")
     raw_lon = request.headers.get("cf-iplongitude") or request.headers.get("x-vercel-ip-longitude")
-    city = request.headers.get("cf-ipcity") or request.headers.get("x-vercel-ip-city") or ""
+    raw_city = request.headers.get("cf-ipcity") or request.headers.get("x-vercel-ip-city") or ""
     country = request.headers.get("cf-ipcountry") or request.headers.get("x-vercel-ip-country") or ""
+    city = urllib.parse.unquote(raw_city) if raw_city else ""
+    if city:
+        try:
+            city = city.encode("latin-1").decode("utf-8")
+        except UnicodeError:
+            pass
     try:
         if raw_lat is not None and raw_lon is not None:
             lat_f = float(raw_lat)
@@ -297,7 +303,7 @@ async def api_client_location(request: Request) -> Dict[str, Any]:
                     "found": True,
                     "lat": round(lat_f, 5),
                     "lon": round(lon_f, 5),
-                    "city": urllib.parse.unquote(city) if city else "",
+                    "city": city,
                     "country": country,
                     "source": "ip",
                 }
@@ -699,7 +705,7 @@ def _build_field_samples_proximity(
 
 
 @app.post("/api/analyze")
-async def api_analyze(req: AnalysisRequest) -> Dict[str, Any]:
+def api_analyze(req: AnalysisRequest) -> Dict[str, Any]:
     preset_obj = next((p for p in DISTRICT_PRESETS if p["id"] == req.preset_id), None)
     poly_prep = _prepare_custom_polygon(req.polygon_geojson)
     if poly_prep is not None:
@@ -1232,7 +1238,7 @@ async def api_analyze(req: AnalysisRequest) -> Dict[str, Any]:
 
 
 @app.post("/api/magnetometry/analyze")
-async def api_magnetometry_analyze(req: MagnetometryRequest) -> Dict[str, Any]:
+def api_magnetometry_analyze(req: MagnetometryRequest) -> Dict[str, Any]:
     if req.points and len(req.points) >= 4 and not req.use_demo_dataset:
         pts_raw = [p.model_dump() for p in req.points]
     else:
@@ -1258,7 +1264,7 @@ async def api_magnetometry_analyze(req: MagnetometryRequest) -> Dict[str, Any]:
 
 
 @app.post("/api/gee-script")
-async def api_gee_script(req: GEEScriptRequest) -> Dict[str, str]:
+def api_gee_script(req: GEEScriptRequest) -> Dict[str, str]:
     return generate_gee_javascript(
         template_type=req.template_type,
         roi_name=req.roi_name,
@@ -1272,13 +1278,13 @@ async def api_gee_script(req: GEEScriptRequest) -> Dict[str, str]:
 
 
 @app.post("/api/report/html", response_class=HTMLResponse)
-async def api_report_html(analysis_data: Dict[str, Any]) -> HTMLResponse:
+def api_report_html(analysis_data: Dict[str, Any]) -> HTMLResponse:
     html_doc = build_standalone_html_report(analysis_data)
     return HTMLResponse(content=html_doc)
 
 
 @app.post("/api/report/render-map")
-async def api_report_render_map(payload: Dict[str, Any]) -> Dict[str, Any]:
+def api_report_render_map(payload: Dict[str, Any]) -> Dict[str, Any]:
     overlay_key = str((payload or {}).get("overlay_key") or "paleo_subsurface")
     basemap_key = str((payload or {}).get("basemap_key") or "google_sat")
     opacity = float((payload or {}).get("opacity") if (payload or {}).get("opacity") is not None else 0.84)
@@ -1328,19 +1334,19 @@ async def api_report_render_map(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 
 @app.get("/api/runs")
-async def api_list_runs(limit: int = 15) -> Dict[str, Any]:
+def api_list_runs(limit: int = 15) -> Dict[str, Any]:
     rows = SupabaseService.list_recent_runs(limit=min(max(limit, 1), 50))
     return {"count": len(rows), "runs": rows}
 
 
 @app.get("/api/projects")
-async def api_list_projects(limit: int = 20) -> Dict[str, Any]:
+def api_list_projects(limit: int = 20) -> Dict[str, Any]:
     rows = SupabaseService.list_projects(limit=min(max(limit, 1), 50))
     return {"count": len(rows), "projects": rows}
 
 
 @app.post("/api/projects")
-async def api_save_project(req: ProjectSaveRequest) -> Dict[str, Any]:
+def api_save_project(req: ProjectSaveRequest) -> Dict[str, Any]:
     res = SupabaseService.save_project(req.model_dump())
     if not res.get("saved") and SupabaseService.is_configured():
         raise HTTPException(status_code=400, detail=res)
@@ -1348,7 +1354,7 @@ async def api_save_project(req: ProjectSaveRequest) -> Dict[str, Any]:
 
 
 @app.get("/api/cron/sync-mining")
-async def api_cron_sync_mining(
+def api_cron_sync_mining(
     request: Request,
     authorization: str | None = Header(default=None),
 ) -> Dict[str, Any]:

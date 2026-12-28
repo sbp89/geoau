@@ -195,8 +195,20 @@ cmd_ensure() {
   if ! with_lock; then
     return 0
   fi
-  if is_pid_running && is_healthy; then
-    return 0
+  if is_pid_running; then
+    local attempt=1
+    while [ "$attempt" -le 3 ]; do
+      if is_healthy; then
+        return 0
+      fi
+      if [ "$attempt" -lt 3 ]; then
+        sleep 3
+        if ! is_pid_running; then
+          break
+        fi
+      fi
+      attempt=$((attempt + 1))
+    done
   fi
   log_msg "GeoAu is down or unhealthy; restarting via ensure..."
   stop_process

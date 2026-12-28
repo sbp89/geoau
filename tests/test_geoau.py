@@ -615,6 +615,45 @@ class TestGeoAuCoreAndAPI(unittest.TestCase):
         self.assertEqual(d_cf["city"], "Segovia")
         self.assertEqual(d_cf["country"], "CO")
 
+        # 1b. Cloudflare envía bytes UTF-8 crudos decodificados como latin-1 por Starlette (ej. "MedellÃ­n" -> "Medellín")
+        r_cf_utf8 = self.client.get(
+            "/api/client-location",
+            headers=[
+                (b"cf-iplatitude", b"6.214"),
+                (b"cf-iplongitude", b"-75.562"),
+                (b"cf-ipcity", "Medellín".encode("utf-8")),
+                (b"cf-ipcountry", b"CO"),
+            ],
+        )
+        self.assertEqual(r_cf_utf8.status_code, 200)
+        self.assertEqual(r_cf_utf8.json()["city"], "Medellín")
+
+        # 1c. Rutas bloqueantes/síncronas no deben ser coroutine functions que congelen el event loop
+        import inspect
+        import backend.main as main_mod
+        for fn_name in (
+            "api_auth_me",
+            "api_health",
+            "api_catalog",
+            "api_parse_coordinates_get",
+            "api_parse_coordinates_post",
+            "api_geocode",
+            "api_client_location",
+            "api_analyze",
+            "api_magnetometry_analyze",
+            "api_gee_script",
+            "api_report_html",
+            "api_report_render_map",
+            "api_list_runs",
+            "api_list_projects",
+            "api_save_project",
+            "api_cron_sync_mining",
+        ):
+            self.assertFalse(
+                inspect.iscoroutinefunction(getattr(main_mod, fn_name)),
+                f"{fn_name} no debe ser async def sin await (bloquea event loop con --workers 1)",
+            )
+
         # 2. Rate limiting en /api/auth/login prioriza cf-connecting-ip sobre x-forwarded-for
         _reset_pin_rate_limits()
         try:
