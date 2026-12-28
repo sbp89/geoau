@@ -1,5 +1,5 @@
 """
-Configuración Maestra de GeoAuV2
+Configuración Maestra de GeoAu
 Plataforma Inteligente de Prospección Aurífera Multisensor, IA Geocientífica y Geofísica 3D:
 - Fusión orbital Sentinel-2 L2A (10m-20m) + ASTER L1T (VNIR/SWIR/TIR) + Landsat 8/9 OLI/TIRS
 - 27 Índices Espectrales Mineralógicos + 6 Compuestos RGB + Detección Aluvial de Terrazas y Pozas
@@ -9,10 +9,48 @@ Plataforma Inteligente de Prospección Aurífera Multisensor, IA Geocientífica 
 - Integración Resiliente SGC (Colombia), ANM (Catastro Minero) y Persistencia Cloud en Supabase
 """
 import os
+from pathlib import Path
 from typing import Any, Dict, List
 
-APP_NAME = "GeoAuV2"
-APP_TITLE = "GeoAuV2 — Plataforma Inteligente de Prospección Aurífera"
+
+def _load_dotenv_files() -> None:
+    """Carga variables desde .env.local y .env (raíz del repo) usando solo stdlib sin sobrescribir el entorno."""
+    repo_root = Path(__file__).resolve().parent.parent
+    for fname in (".env.local", ".env"):
+        env_path = repo_root / fname
+        if not env_path.is_file():
+            continue
+        try:
+            for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+                line = raw_line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                if line.startswith("export "):
+                    line = line[7:].strip()
+                key, value = line.split("=", 1)
+                key = key.strip()
+                if not key:
+                    continue
+                value = value.strip()
+                if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+                    value = value[1:-1]
+                elif value and value[0] in ("'", '"'):
+                    quote = value[0]
+                    end_idx = value.find(quote, 1)
+                    value = value[1:end_idx] if end_idx != -1 else value[1:]
+                elif " #" in value:
+                    value = value.split(" #", 1)[0].rstrip()
+                elif value.startswith("#"):
+                    value = ""
+                os.environ.setdefault(key, value)
+        except OSError:
+            continue
+
+
+_load_dotenv_files()
+
+APP_NAME = "GeoAu"
+APP_TITLE = "GeoAu — Plataforma Inteligente de Prospección Aurífera"
 APP_VERSION = "2.5.0"
 
 SERVER_HOST = os.getenv("HOST", "0.0.0.0")

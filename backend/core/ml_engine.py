@@ -1,5 +1,5 @@
 """
-Motor de Inteligencia Artificial y Machine Learning Geocientífico — GeoAuV2
+Motor de Inteligencia Artificial y Machine Learning Geocientífico — GeoAu
 Integra tres paradigmas complementarios de clasificación mineralógica orbital:
 1. No Supervisado: K-Means++ Estandarizado + Intérprete Mineralógico Automático de Centroides Z-Score.
 2. Supervisado: Random Forest & RBF-SVM + Filtro Modal Espacial + Tamizado Sieve + Matriz de Confusión (OA y Kappa).
@@ -131,7 +131,7 @@ def kmeans_classify_stack(
 
     if X_raw.shape[0] < max(n_clusters * 3, 12):
         labels_2d = np.zeros((h, w), dtype=np.int32)
-        return labels_2d, {"method": "K-Means++ Estandarizado GeoAuV2", "clusters": [], "palette": {}, "stack_keys": keys}
+        return labels_2d, {"method": "K-Means++ Estandarizado GeoAu", "clusters": [], "palette": {}, "stack_keys": keys}
 
     means = np.mean(X_raw, axis=0)
     stds = np.where(np.std(X_raw, axis=0) > 1e-8, np.std(X_raw, axis=0), 1.0)
@@ -217,7 +217,7 @@ def kmeans_classify_stack(
 
     clusters_meta.sort(key=lambda item: max(item["centroid_zscores"].values()), reverse=True)
     return labels_2d, {
-        "method": "K-Means++ Estandarizado GeoAuV2",
+        "method": "K-Means++ Estandarizado GeoAu",
         "n_clusters": k,
         "inertia": round(best_inertia, 2),
         "stack_keys": keys,
@@ -474,9 +474,9 @@ def supervised_classify_spectral(
     sample_coords = np.where(roi_map.ravel() > 0)[0]
     if len(sample_coords) < 12 or len(np.unique(roi_map.ravel()[sample_coords])) < 2:
         algo_label = (
-            "Support Vector Machine (RBF-SVM Multiclase GeoAuV2)"
+            "Support Vector Machine (RBF-SVM Multiclase GeoAu)"
             if classifier == "svm"
-            else "Random Forest Mineralógico (35 Árboles GeoAuV2)"
+            else "Random Forest Mineralógico (35 Árboles GeoAu)"
         )
         return np.zeros((h, w), dtype=np.int32), {
             "method": algo_label,
@@ -518,11 +518,11 @@ def supervised_classify_spectral(
     if classifier == "svm":
         val_preds = _fit_predict_rbf_svm(X_train, y_train, X_val)
         all_preds = _fit_predict_rbf_svm(X_samples, y_samples, X_full)
-        algo_label = "Support Vector Machine (RBF-SVM Multiclase GeoAuV2)"
+        algo_label = "Support Vector Machine (RBF-SVM Multiclase GeoAu)"
     else:
         val_preds = _fit_predict_random_forest(X_train, y_train, X_val, n_trees=35)
         all_preds = _fit_predict_random_forest(X_samples, y_samples, X_full, n_trees=35)
-        algo_label = "Random Forest Mineralógico (35 Árboles GeoAuV2)"
+        algo_label = "Random Forest Mineralógico (35 Árboles GeoAu)"
 
     labels_2d = all_preds.reshape(h, w)
     # No extrapolar clases hidrotermales bajo nubes (0) ni bajo dosel arbóreo enmascarado (Clase 6)

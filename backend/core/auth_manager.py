@@ -1,5 +1,5 @@
 """
-Gestor de Autenticación por PIN de 4 dígitos y Tokens HMAC — GeoAuV2
+Gestor de Autenticación por PIN de 4 dígitos y Tokens HMAC — GeoAu
 - PIN de acceso por defecto: `7777` (configurable opcionalmente vía `GEOAU_ACCESS_PIN` o `APP_ACCESS_PIN`).
 - Comparación en tiempo constante usando SHA-256 + `hmac.compare_digest`.
 - Tokens de sesión firmados con HMAC-SHA256 vinculados al PIN configurado (rotar el PIN invalida sesiones previas).
@@ -44,10 +44,10 @@ def _signing_secret() -> bytes:
         or os.getenv("CRON_SECRET")
         or os.getenv("SUPABASE_KEY")
         or os.getenv("SUPABASE_ANON_KEY")
-        or "GeoAuV2_PIN_Session_Key_2026_Protected"
+        or "GeoAu_PIN_Session_Key_2026_Protected"
     )
     pin = get_configured_pin()
-    material = f"geoauv2-pin-v2:{seed}:{pin}"
+    material = f"geoau-pin-v2:{seed}:{pin}"
     return hashlib.sha256(material.encode("utf-8")).digest()
 
 

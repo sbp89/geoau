@@ -1,0 +1,98 @@
+name: Deploy to VPS
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check VPS SSH configuration
+        id: check
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "::notice::VPS deployment skipped because VPS_HOST and/or VPS_SSH_KEY secrets are not configured."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$VPS_USER" ] || [ -z "$VPS_APP_DIR" ]; then
+            echo "::error::VPS_HOST and VPS_SSH_KEY are set, but VPS_USER and/or VPS_APP_DIR are missing."
+            exit 1
+          fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy over SSH
+        if: steps.check.outputs.configured == 'true'
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}
+        run: |
+          set -euo pipefail
+          PORT="${VPS_PORT:-5009}"
+
+          install -m 700 -d "$HOME/.ssh"
+          KEY_FILE="$(mktemp "$HOME/.ssh/vps_deploy_XXXXXX")"
+          trap 'rm -f "$KEY_FILE"' EXIT
+
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+
+          ssh-keyscan -p "$PORT" -H "$VPS_HOST" >> "$HOME/.ssh/known_hosts" 2>/dev/null
+
+          REMOTE_DIR_ESCAPED="$(printf '%q' "$VPS_APP_DIR")"
+          ssh \
+            -i "$KEY_FILE" \
+            -p "$PORT" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=15 \
+            "${VPS_USER}@${VPS_HOST}" \
+            "export PATH=\"\$HOME/.local/bin:\$PATH:/usr/local/bin\" && cd ${REMOTE_DIR_ESCAPED} && APP_DIR=${REMOTE_DIR_ESCAPED} bash scripts/deploy-vps.sh"
+
+      - name: Smoke test public endpoints
+        if: steps.check.outputs.configured == 'true'
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+        run: |
+          set -euo pipefail
+          URL="${SITE_URL:-https://geoau.app}"
+          URL="${URL%/}"
+
+          echo "==> Checking ${URL}/api/health..."
+          for attempt in $(seq 1 10); do
+            if BODY="$(curl -fsS --max-time 15 "${URL}/api/health")"; then
+              if printf '%s' "$BODY" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("status")=="online" and d.get("system")=="GeoAu", d'; then
+                echo "Health OK (attempt $attempt/10): $BODY"
+                break
+              fi
+            fi
+            if [ "$attempt" -eq 10 ]; then
+              echo "ERROR: Public health check failed at ${URL}/api/health" >&2
+              exit 1
+            fi
+            sleep 3
+          done
+
+          echo "==> Checking ${URL}/..."
+          HTTP_BODY="$(curl -fsS --max-time 15 "${URL}/")"
+          if ! printf '%s' "$HTTP_BODY" | grep -q "GeoAu"; then
+            echo "ERROR: Root page at ${URL}/ did not contain 'GeoAu'." >&2
+            exit 1
+          fi
+          echo "Public smoke tests passed for ${URL}"

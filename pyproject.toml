@@ -1,7 +1,7 @@
 [project]
-name = "geoauv2"
+name = "geoau"
 version = "2.5.0"
-description = "GeoAuV2 — Plataforma Inteligente de Prospección Aurífera Multisensor, IA Espectral y Geofísica 3D"
+description = "GeoAu — Plataforma Inteligente de Prospección Aurífera Multisensor, IA Espectral y Geofísica 3D"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115.0",

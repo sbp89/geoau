@@ -1,1 +1,1 @@
-"""Paquete principal del backend científico y geocientífico de GeoAuV2."""
+"""Paquete principal del backend científico y geocientífico de GeoAu."""

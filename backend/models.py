@@ -1,5 +1,5 @@
 """
-Esquemas Pydantic v2 para el Motor de Prospección Aurífera — GeoAuV2
+Esquemas Pydantic v2 para el Motor de Prospección Aurífera — GeoAu
 """
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
@@ -110,7 +110,7 @@ class MagnetometryRequest(BaseModel):
 
 class GEEScriptRequest(BaseModel):
     template_type: str = Field(default="multisensor_6modulos")  # sentinel2_descarga | multisensor_6modulos | supervisado_rf_svm
-    roi_name: str = "Area_Exploracion_GeoAuV2"
+    roi_name: str = "Area_Exploracion_GeoAu"
     bbox: List[float] = Field(default_factory=lambda: [-74.7188, 7.0592, -74.6788, 7.0992])
     start_date: str = "2023-01-01"
     end_date: str = "2026-10-01"

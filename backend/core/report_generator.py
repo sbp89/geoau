@@ -1,5 +1,5 @@
 """
-Generador de Informe Técnico Geocientífico HTML/PDF Imprimible con Mapa HD Fiel al Aplicativo — GeoAuV2
+Generador de Informe Técnico Geocientífico HTML/PDF Imprimible con Mapa HD Fiel al Aplicativo — GeoAu
 """
 import base64
 from concurrent.futures import ThreadPoolExecutor
@@ -86,7 +86,7 @@ LAYER_REPORT_META: Dict[str, Dict[str, Any]] = {
 
 def build_layer_legend_html(overlay_key: str) -> str:
     cfg = LAYER_REPORT_META.get(overlay_key) or {
-        "title": "Capa Temática GeoAuV2",
+        "title": "Capa Temática GeoAu",
         "gradient": "linear-gradient(90deg, #1e293b 0%, #38bdf8 50%, #fde047 100%)",
         "ticks": ["Bajo", "Medio", "Alto", "Máximo"],
         "reading": "Escala relativa de la capa seleccionada dentro del polígono de estudio.",
@@ -108,7 +108,7 @@ def build_layer_legend_html(overlay_key: str) -> str:
 
 
 def _load_font(size: int = 12, bold: bool = False) -> ImageFont.ImageFont:
-    """Carga fuente portátil compatible con Linux (Vercel) y Windows sin rutas fijas."""
+    """Carga fuente portátil compatible con Linux VPS y Windows sin rutas fijas."""
     candidates = (
         ["DejaVuSans-Bold.ttf", "arialbd.ttf", "seguisb.ttf", "LiberationSans-Bold.ttf"]
         if bold
@@ -215,7 +215,7 @@ def _merc_to_view_px(
 
 
 def _tile_url_for_basemap(basemap_key: str, z: int, x: int, y: int) -> Tuple[str, Optional[str]]:
-    """Retorna (base_tile_url, optional_labels_tile_url) coincidiendo con GeoAuV2."""
+    """Retorna (base_tile_url, optional_labels_tile_url) coincidiendo con GeoAu."""
     lbl_url = f"https://mt1.google.com/vt/lyrs=h&x={x}&y={y}&z={z}"
     if basemap_key in ("google_sat", "google_hybrid", ""):
         return f"https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", lbl_url
@@ -241,7 +241,7 @@ def _fetch_tile_rgba(url: str, timeout: float = 2.2) -> Optional[Image.Image]:
     try:
         req = urllib.request.Request(
             url,
-            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GeoAuV2/2.5"},
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) GeoAu/2.5"},
         )
         with urllib.request.urlopen(req, timeout=timeout, context=_ssl_ctx_tiles()) as resp:
             raw = resp.read()
@@ -439,7 +439,7 @@ def build_faithful_report_map_jpeg_b64(
     use_remote_tiles: bool = True,
 ) -> str:
     """
-    Compone un mapa cartográfico fiel al visor del aplicativo GeoAuV2:
+    Compone un mapa cartográfico fiel al visor del aplicativo GeoAu:
     teselas satelitales HD en Web Mercator + capa temática suavizada + vectores ANM/RUNAP/SGC +
     etiquetas geográficas encima de la capa térmica + pines #1.. con puntuación.
     """
@@ -606,7 +606,7 @@ def build_faithful_report_map_jpeg_b64(
         hud.ellipse([cpx - 4, cpy - 4, cpx + 4, cpy + 4], fill=(11, 15, 23, 220), outline=(253, 224, 71, 240), width=2)
 
     # HUD Superior: título de capa y rosa de vientos
-    badge_title = (LAYER_REPORT_META.get(overlay_key) or {}).get("title") or "Mapa GeoAuV2"
+    badge_title = (LAYER_REPORT_META.get(overlay_key) or {}).get("title") or "Mapa GeoAu"
     pad_x = min(width_px - 80, max(210, len(badge_title) * 7 + 28))
     hud.rounded_rectangle([12, 12, 12 + pad_x, 38], radius=8, fill=(11, 17, 32, 225), outline=(245, 158, 11, 220), width=1)
     hud.text((22, 17), badge_title, fill=(248, 250, 252, 255), font=font_badge)
@@ -969,7 +969,7 @@ def build_standalone_html_report(analysis: Dict[str, Any]) -> str:
             f"</tr>"
         )
 
-    safe_file_slug = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in str(meta.get("roi_name", "GeoAuV2")))[:48]
+    safe_file_slug = "".join(ch if ch.isalnum() or ch in ("-", "_") else "_" for ch in str(meta.get("roi_name", "GeoAu")))[:48]
     elev_min = st_stats.get("elevation_min_m", "--")
     elev_max = st_stats.get("elevation_max_m", "--")
     slope_mean = st_stats.get("slope_mean_deg", "--")
@@ -978,7 +978,7 @@ def build_standalone_html_report(analysis: Dict[str, Any]) -> str:
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<title>Informe Técnico GeoAuV2 — {roi_name}</title>
+<title>Informe Técnico GeoAu — {roi_name}</title>
 <style>
   @page {{ size: letter portrait; margin: 11mm; }}
   * {{ box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }}
@@ -1046,7 +1046,7 @@ def build_standalone_html_report(analysis: Dict[str, Any]) -> str:
 
 <header>
   <div>
-    <h1>GeoAuV2 — Informe Ejecutivo y de Campo (Prospección Aurífera)</h1>
+    <h1>GeoAu — Informe Ejecutivo y de Campo (Prospección Aurífera)</h1>
     <div style="font-size:12.2px;color:#334155;">
       Zona: <strong>{roi_name}</strong> · Área: <strong>{roi_area_ha} ha</strong> ({roi_dim_lbl}) ·
       Modelo: <strong>{html.escape(model_label)}</strong><br>
@@ -1090,7 +1090,7 @@ def build_standalone_html_report(analysis: Dict[str, Any]) -> str:
 <div class="maps-section">
   <h2>1. Mapa Principal de Prospección (Vista Satelital HD)</h2>
   <div class="map-hero-card">
-    <img id="reportMainMapImg" src="{main_map_uri}" alt="Mapa HD de prospección aurífera GeoAuV2" />
+    <img id="reportMainMapImg" src="{main_map_uri}" alt="Mapa HD de prospección aurífera GeoAu" />
     <div id="reportMainMapCap" class="map-cap">{main_map_cap}</div>
   </div>
   <div id="reportMainMapLegend" class="plasma-legend">{main_map_legend}</div>
@@ -1169,7 +1169,7 @@ function downloadSelfHtml() {{
   const blob = new Blob([document.documentElement.outerHTML], {{ type: 'text/html;charset=utf-8' }});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'Informe_GeoAuV2_{safe_file_slug}.html';
+  a.download = 'Informe_GeoAu_{safe_file_slug}.html';
   document.body.appendChild(a);
   a.click();
   a.remove();

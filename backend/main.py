@@ -1,5 +1,5 @@
 """
-Servidor Principal FastAPI — GeoAuV2
+Servidor Principal FastAPI — GeoAu
 Plataforma Inteligente de Prospección Aurífera Multisensor, IA Geocientífica, Geofísica 3D y Catastro Minero.
 """
 import asyncio
@@ -141,6 +141,9 @@ def _reset_pin_rate_limits() -> None:
 
 
 def _client_ip_from_request(request: Request) -> str:
+    cf_ip = (request.headers.get("cf-connecting-ip") or "").strip()
+    if cf_ip:
+        return cf_ip
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
         first = forwarded.split(",", 1)[0].strip()
@@ -280,11 +283,11 @@ async def api_geocode(
 
 @app.get("/api/client-location")
 async def api_client_location(request: Request) -> Dict[str, Any]:
-    """Respaldo aproximado de ubicación por cabeceras GeoIP (Vercel Edge) si el GPS del navegador demora."""
-    raw_lat = request.headers.get("x-vercel-ip-latitude")
-    raw_lon = request.headers.get("x-vercel-ip-longitude")
-    city = request.headers.get("x-vercel-ip-city") or ""
-    country = request.headers.get("x-vercel-ip-country") or ""
+    """Respaldo aproximado de ubicación por cabeceras GeoIP (Cloudflare Managed Transform, con fallback legacy)."""
+    raw_lat = request.headers.get("cf-iplatitude") or request.headers.get("x-vercel-ip-latitude")
+    raw_lon = request.headers.get("cf-iplongitude") or request.headers.get("x-vercel-ip-longitude")
+    city = request.headers.get("cf-ipcity") or request.headers.get("x-vercel-ip-city") or ""
+    country = request.headers.get("cf-ipcountry") or request.headers.get("x-vercel-ip-country") or ""
     try:
         if raw_lat is not None and raw_lon is not None:
             lat_f = float(raw_lat)
@@ -1312,7 +1315,7 @@ async def api_report_render_map(payload: Dict[str, Any]) -> Dict[str, Any]:
         show_targets=show_targets,
     )
     meta_cfg = LAYER_REPORT_META.get(overlay_key) or {
-        "title": "Mapa Satelital GeoAuV2",
+        "title": "Mapa Satelital GeoAu",
         "caption": "Vista sincronizada desde el visor cartográfico del aplicativo.",
     }
     caption_html = f"<strong>{meta_cfg['title']}:</strong> {meta_cfg['caption']}"
@@ -1350,7 +1353,7 @@ async def api_cron_sync_mining(
     authorization: str | None = Header(default=None),
 ) -> Dict[str, Any]:
     """
-    Tarea programada diaria (Vercel Cron `0 6 * * *`) que sincroniza títulos y solicitudes mineras
+    Tarea programada diaria (Cron VPS `0 6 * * *`) que sincroniza títulos y solicitudes mineras
     sobre distritos auríferos clave de Colombia en `public.geoauv2_mining_cadastre`.
     """
     if CRON_SECRET:
@@ -1388,7 +1391,7 @@ async def api_cron_sync_mining(
 
     synced_count = SupabaseService.upsert_cadastre_records(records_to_upsert)
     SupabaseService.log_sync(
-        source="vercel_cron_anm_sgc",
+        source="vps_cron_anm_sgc",
         records_synced=synced_count,
         status="SUCCESS",
         details=f"Sincronización diaria completada en {len(key_districts)} distritos auríferos ({len(records_to_upsert)} expedientes consultados).",

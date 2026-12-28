@@ -1,1 +1,1 @@
-"""Núcleo científico y matemático de GeoAuV2."""
+"""Núcleo científico y matemático de GeoAu."""

@@ -1,5 +1,5 @@
 """
-Motor Geocodificador Multi-Fuente para Municipios, Veredas, Corregimientos, Ríos y Sectores de Colombia — GeoAuV2
+Motor Geocodificador Multi-Fuente para Municipios, Veredas, Corregimientos, Ríos y Sectores de Colombia — GeoAu
 Combina en paralelo ArcGIS World Geocoder (COL), Photon (OSM) y Nominatim con puntuación normalizada
 sin acentos, desempate por proximidad y deduplicación geográfica.
 """
@@ -35,7 +35,7 @@ def _http_get_json(url: str, timeout: float = 2.8) -> Any:
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "GeoAuV2/2.5 (Geocoder; https://geoauv2.vercel.app)",
+            "User-Agent": "GeoAu/2.5 (Geocoder; https://geoau.app)",
             "Accept-Language": "es,en;q=0.8",
         },
     )

@@ -1,5 +1,5 @@
 """
-Normalización Robusta por Percentiles y Estadística Descriptiva — GeoAuV2
+Normalización Robusta por Percentiles y Estadística Descriptiva — GeoAu
 """
 from typing import Any, Dict, Tuple
 import numpy as np

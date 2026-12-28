@@ -1,5 +1,5 @@
 """
-Análisis Estructural DEM Métrico y Laboratorio de Magnetometría 2D/3D — GeoAuV2
+Análisis Estructural DEM Métrico y Laboratorio de Magnetometría 2D/3D — GeoAu
 1. Pendiente métrica (slope_deg) corregida por latitud cos(lat) + Densidad Circular de Lineamientos Sobel (4 acimuts).
 2. Magnetometría Terrestre Triaxial:
    - Intensidad Magnética Total B = sqrt(Bx² + By² + Bz²) en µT.
@@ -55,7 +55,7 @@ def fetch_or_synthesize_dem(bbox: List[float], grid_size: int = 88) -> Tuple[np.
         req = urllib.request.Request(
             OPEN_ELEVATION_URL,
             data=json.dumps({"locations": locs}).encode("utf-8"),
-            headers={"Content-Type": "application/json", "User-Agent": "GeoAuV2/2.2"},
+            headers={"Content-Type": "application/json", "User-Agent": "GeoAu/2.2"},
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=2.4, context=ctx) as resp:

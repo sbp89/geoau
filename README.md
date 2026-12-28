@@ -1,4 +1,4 @@
-# GeoAuV2 v2.3 — Plataforma Científica de Prefactibilidad y Prospección Aurífera
+# GeoAu — Plataforma Científica de Prefactibilidad y Prospección Aurífera
 
 Plataforma web integral de **Prefactibilidad y Prospección Aurífera Multisensor, Reflectancia Superficial 16-bit Real, Elevación Radar 30 m, Inteligencia Artificial Espectral y Geofísica 3D**, diseñada para estudios de exploración temprana (*Greenfield / Brownfield*) de depósitos de oro primario (vetas orogénicas, sistemas epitermales y pórfidos Au-Cu) y secundario (placeres y terrazas aluviales).
 
@@ -37,6 +37,10 @@ Plataforma web integral de **Prefactibilidad y Prospección Aurífera Multisenso
 6. **Validación Estadística UTM y Exportación Directa a Campo**:
    - Proyección métrica UTM (`pyproj`), Precisión Global (`OA`), **Kappa de Cohen** y **Ganancia Espacial**.
    - Exportación directa en **`.GPX`** (navegadores GPS Garmin y móviles), **`.KML`** (Google Earth 3D), **`.GeoJSON`**, **`.CSV`**, proyecto **`.geoau`**, **Reporte Técnico HTML/PDF** y scripts para **Google Earth Engine (GEE)** con máscara de nubes `SCL`.
+
+## Producción
+
+La instancia de producción de **GeoAu** se despliega en VPS (Nginx + systemd + cron diario) bajo el dominio **[https://geoau.app](https://geoau.app)**. Consulta la guía completa de arquitectura, variables de entorno, TLS y mantenimiento en [`DEPLOYMENT.md`](DEPLOYMENT.md).
 
 ## Ejecución Local
 

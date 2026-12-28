@@ -1,5 +1,5 @@
 """
-Suite de Pruebas Científicas, Visuales, Prefactibilidad e Integración End-to-End — GeoAuV2 v2.3
+Suite de Pruebas Científicas, Visuales, Prefactibilidad e Integración End-to-End — GeoAu
 """
 from pathlib import Path
 import unittest
@@ -39,7 +39,7 @@ from backend.services.sgc_service import SGCService
 from backend.utils.geo_utils import point_to_bbox
 
 
-class TestGeoAuV2CoreAndAPI(unittest.TestCase):
+class TestGeoAuCoreAndAPI(unittest.TestCase):
     def setUp(self) -> None:
         self.client = TestClient(app)
 
@@ -228,7 +228,7 @@ class TestGeoAuV2CoreAndAPI(unittest.TestCase):
     def test_api_endpoints_and_cascade_vs_negative_control(self) -> None:
         r_health = self.client.get("/api/health")
         self.assertEqual(r_health.status_code, 200)
-        self.assertEqual(r_health.json()["system"], "GeoAuV2")
+        self.assertEqual(r_health.json()["system"], "GeoAu")
         self.assertEqual(r_health.json()["version"], "2.5.0")
 
         r_cat = self.client.get("/api/catalog")
@@ -295,7 +295,8 @@ class TestGeoAuV2CoreAndAPI(unittest.TestCase):
 
         r_root = self.client.get("/")
         self.assertEqual(r_root.status_code, 200)
-        self.assertIn("GeoAuV2", r_root.text)
+        self.assertIn("GeoAu", r_root.text)
+        self.assertNotIn("GeoAuV2", r_root.text)
         self.assertIn("simple-mode", r_root.text)
         self.assertIn("btnToggleSimpleMode", r_root.text)
         self.assertIn("verdictHeadline", r_root.text)
@@ -589,6 +590,67 @@ class TestGeoAuV2CoreAndAPI(unittest.TestCase):
         # 8. Endpoints obsoletos de gestión de usuarios ya no deben existir
         self.assertEqual(self.client.get("/api/auth/users", headers=headers).status_code, 404)
         _reset_pin_rate_limits()
+
+    def test_cloudflare_headers_geoip_and_rate_limit(self) -> None:
+        from backend.main import PIN_MAX_FAILED_ATTEMPTS, _reset_pin_rate_limits
+
+        # 1. Cloudflare Managed Transform headers en /api/client-location (prioridad sobre x-vercel-ip-*)
+        r_cf = self.client.get(
+            "/api/client-location",
+            headers={
+                "cf-iplatitude": "7.0792",
+                "cf-iplongitude": "-74.6988",
+                "cf-ipcity": "Segovia",
+                "cf-ipcountry": "CO",
+                "x-vercel-ip-latitude": "4.7110",
+                "x-vercel-ip-longitude": "-74.0721",
+                "x-vercel-ip-city": "Bogot%C3%A1",
+            },
+        )
+        self.assertEqual(r_cf.status_code, 200)
+        d_cf = r_cf.json()
+        self.assertTrue(d_cf["found"])
+        self.assertAlmostEqual(d_cf["lat"], 7.0792, delta=0.001)
+        self.assertAlmostEqual(d_cf["lon"], -74.6988, delta=0.001)
+        self.assertEqual(d_cf["city"], "Segovia")
+        self.assertEqual(d_cf["country"], "CO")
+
+        # 2. Rate limiting en /api/auth/login prioriza cf-connecting-ip sobre x-forwarded-for
+        _reset_pin_rate_limits()
+        try:
+            for i in range(PIN_MAX_FAILED_ATTEMPTS):
+                r_fail = self.client.post(
+                    "/api/auth/login",
+                    json={"pin": "0000", "remember": False},
+                    headers={
+                        "cf-connecting-ip": "198.51.100.42",
+                        "x-forwarded-for": f"203.0.113.{i + 1}",
+                    },
+                )
+                self.assertEqual(r_fail.status_code, 401)
+
+            r_limited = self.client.post(
+                "/api/auth/login",
+                json={"pin": "0000", "remember": False},
+                headers={
+                    "cf-connecting-ip": "198.51.100.42",
+                    "x-forwarded-for": "203.0.113.250",
+                },
+            )
+            self.assertEqual(r_limited.status_code, 429)
+
+            # Otra IP en cf-connecting-ip no debe estar bloqueada
+            r_other_ip = self.client.post(
+                "/api/auth/login",
+                json={"pin": "7777", "remember": False},
+                headers={
+                    "cf-connecting-ip": "198.51.100.99",
+                    "x-forwarded-for": "203.0.113.1",
+                },
+            )
+            self.assertEqual(r_other_ip.status_code, 200)
+        finally:
+            _reset_pin_rate_limits()
 
     def test_prefeasibility_rigor_nan_urban_alluvial_isolation_and_audit(self) -> None:
         # 1. Máscara urbana: mitad roca alterada expuesta, mitad concreto/techo urbano brillante

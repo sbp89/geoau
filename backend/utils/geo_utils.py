@@ -1,5 +1,5 @@
 """
-Utilidades Geoespaciales Métricas para GeoAuV2
+Utilidades Geoespaciales Métricas para GeoAu
 """
 import math
 import re

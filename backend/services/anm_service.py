@@ -1,5 +1,5 @@
 """
-Servicio de Consulta al Catastro Minero Oficial ANM (Colombia) — GeoAuV2
+Servicio de Consulta al Catastro Minero Oficial ANM (Colombia) — GeoAu
 Con respaldo dual entre WebGIS ANM y Visor Público de Catastro Minero.
 """
 from concurrent.futures import ThreadPoolExecutor
@@ -376,7 +376,7 @@ class ANMService:
 
         try:
             url = f"{endpoint_url}/query?{urllib.parse.urlencode(params)}"
-            req = urllib.request.Request(url, headers={"User-Agent": "GeoAuV2/2.2"})
+            req = urllib.request.Request(url, headers={"User-Agent": "GeoAu/2.2"})
             with urllib.request.urlopen(req, timeout=timeout_sec, context=ctx) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 if "error" not in data and isinstance(data.get("features"), list):
@@ -387,7 +387,7 @@ class ANMService:
         try:
             params["f"] = "json"
             url = f"{endpoint_url}/query?{urllib.parse.urlencode(params)}"
-            req = urllib.request.Request(url, headers={"User-Agent": "GeoAuV2/2.2"})
+            req = urllib.request.Request(url, headers={"User-Agent": "GeoAu/2.2"})
             with urllib.request.urlopen(req, timeout=timeout_sec, context=ctx) as resp:
                 raw = json.loads(resp.read().decode("utf-8"))
                 if "error" in raw:

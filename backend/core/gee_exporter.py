@@ -1,5 +1,5 @@
 """
-Generador Dinámico de Scripts Google Earth Engine (GEE) — GeoAuV2
+Generador Dinámico de Scripts Google Earth Engine (GEE) — GeoAu
 Exporta flujos listos para ejecutar en Google Earth Engine sobre el cuadrante activo:
 1. `sentinel2_descarga`: Mosaico libre de nubes Sentinel-2 L2A (10 m) y compuestos geológicos.
 2. `multisensor_6modulos`: Flujo multisensor de 6 módulos (Sentinel-2 + ASTER + Landsat 8/9 + Cascada SWIR).
@@ -19,12 +19,12 @@ def generate_gee_javascript(
     deposit_model: str = "orogenico_vetas",
 ) -> Dict[str, str]:
     min_lon, min_lat, max_lon, max_lat = [round(float(x), 6) for x in bbox]
-    safe_name = "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in roi_name) or "GeoAuV2_ROI"
+    safe_name = "".join(ch if ch.isalnum() or ch == "_" else "_" for ch in roi_name) or "GeoAu_ROI"
 
     if template_type == "sentinel2_descarga":
         title = "Descarga Compuestos Sentinel-2 L2A Sin Nubes (Color Natural, Infrarrojo, SWIR y Geología)"
         code = f"""// ============================================================================
-// GeoAuV2 — Módulo GEE 1: Mosaico Libre de Nubes Sentinel-2 L2A Armonizado (10 m)
+// GeoAu — Módulo GEE 1: Mosaico Libre de Nubes Sentinel-2 L2A Armonizado (10 m)
 // Región: {roi_name} | Ventana: {start_date} a {end_date}
 // ============================================================================
 
@@ -60,8 +60,8 @@ var bandasExportar = imagenMediana.select(['B2', 'B3', 'B4', 'B8', 'B8A', 'B11',
 
 Export.image.toDrive({{
   image: bandasExportar,
-  description: 'GeoAuV2_S2_{safe_name}',
-  folder: 'GeoAuV2_EarthEngine',
+  description: 'GeoAu_S2_{safe_name}',
+  folder: 'GeoAu_EarthEngine',
   region: areaEstudio,
   scale: 10,
   crs: 'EPSG:4326',
@@ -73,7 +73,7 @@ Export.image.toDrive({{
     if template_type == "supervisado_rf_svm":
         title = "Clasificación Mineralógica Supervisada (Random Forest + RBF-SVM + Filtro Modal + Kappa)"
         code = f"""// ============================================================================
-// GeoAuV2 — Módulo GEE 3: Clasificación Mineralógica Supervisada (RF + SVM)
+// GeoAu — Módulo GEE 3: Clasificación Mineralógica Supervisada (RF + SVM)
 // Región: {roi_name}
 // ============================================================================
 
@@ -155,7 +155,7 @@ Map.addLayer(mapaSVM, {{min: 1, max: 5, palette: paletaClases}}, 'Dominios Hidro
 
     title = "Prospección Aurífera Multisensor en 6 Módulos (Sentinel-2 + ASTER + Landsat + Cascada SWIR)"
     code = f"""// ============================================================================
-// GeoAuV2 — Flujo Multisensor de 6 Módulos para Prospección Aurífera
+// GeoAu — Flujo Multisensor de 6 Módulos para Prospección Aurífera
 // Región: {roi_name} | Modelo Metalogénico: {deposit_model}
 // ============================================================================
 
@@ -239,8 +239,8 @@ Map.addLayer(prospectividad.gt(0.72).selfMask(), {{palette: ['#ffd700']}}, 'Núc
 
 Export.image.toDrive({{
   image: prospectividad.toFloat(),
-  description: 'Prospectividad_GeoAuV2_{safe_name}',
-  folder: 'GeoAuV2_EarthEngine',
+  description: 'Prospectividad_GeoAu_{safe_name}',
+  folder: 'GeoAu_EarthEngine',
   region: roi,
   scale: 20,
   crs: 'EPSG:4326',

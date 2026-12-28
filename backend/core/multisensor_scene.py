@@ -1,5 +1,5 @@
 """
-Adquisición Satelital Multisensor, Lectura Orbital COG 16-bit y Cubo Reflectancia-Emisividad — GeoAuV2
+Adquisición Satelital Multisensor, Lectura Orbital COG 16-bit y Cubo Reflectancia-Emisividad — GeoAu
 1. Prioridad Prefactibilidad (Nivel 1): Descarga reflectancia de superficie calibrada de 16 bits (BOA) directamente
    desde archivos Cloud-Optimized GeoTIFF (COG) oficiales de Sentinel-2 L2A (B02..B12 + máscara oficial ESA SCL).
 2. Honra estrictamente la falla física del detector SWIR de ASTER (2008-04-28): en ventanas modernas post-2008
@@ -114,7 +114,7 @@ def _search_stac_sentinel2_cascade(
             req = urllib.request.Request(
                 EARTH_SEARCH_STAC_URL,
                 data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json", "User-Agent": "GeoAuV2/2.3"},
+                headers={"Content-Type": "application/json", "User-Agent": "GeoAu/2.3"},
                 method="POST",
             )
             with urllib.request.urlopen(req, timeout=4.2, context=ctx) as resp:
@@ -202,7 +202,7 @@ def _fetch_fallback_optical_rgb(bbox: List[float], grid_size: int = 88) -> Tuple
         }
         try:
             url = f"{EOX_S2_WMS_URL}?{urllib.parse.urlencode(wms_params)}"
-            req = urllib.request.Request(url, headers={"User-Agent": "GeoAuV2/2.3"})
+            req = urllib.request.Request(url, headers={"User-Agent": "GeoAu/2.3"})
             with urllib.request.urlopen(req, timeout=3.4, context=ctx) as resp:
                 raw = resp.read()
                 img = Image.open(io.BytesIO(raw)).convert("RGB").resize((grid_size, grid_size))
@@ -224,7 +224,7 @@ def _fetch_fallback_optical_rgb(bbox: List[float], grid_size: int = 88) -> Tuple
     }
     try:
         url = f"{ESRI_WORLD_IMAGERY_EXPORT_URL}?{urllib.parse.urlencode(esri_params)}"
-        req = urllib.request.Request(url, headers={"User-Agent": "GeoAuV2/2.3"})
+        req = urllib.request.Request(url, headers={"User-Agent": "GeoAu/2.3"})
         with urllib.request.urlopen(req, timeout=3.6, context=ctx) as resp:
             raw = resp.read()
             img = Image.open(io.BytesIO(raw)).convert("RGB").resize((grid_size, grid_size))

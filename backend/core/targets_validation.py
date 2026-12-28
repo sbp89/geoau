@@ -1,5 +1,5 @@
 """
-Extracción Vectorial de Blancos Auríferos Priorizados y Validación Estadística Espacial — GeoAuV2
+Extracción Vectorial de Blancos Auríferos Priorizados y Validación Estadística Espacial — GeoAu
 - Componentes conexos de 8 vecinos sobre anomalías de prospectividad.
 - Área geodésica exacta por fila (ha) corrigiendo convergencia meridiana cos(lat).
 - Cálculo de Coordenada Pico Exacta (`peak_lat`, `peak_lon`) en el máximo absoluto de cada foco aurífero.

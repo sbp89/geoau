@@ -1,5 +1,5 @@
 """
-Motor de Índices Espectrales Multisensor, Máscaras Ambientales y Renderizado Cartográfico — GeoAuV2
+Motor de Índices Espectrales Multisensor, Máscaras Ambientales y Renderizado Cartográfico — GeoAu
 - División segura sdiv(num, den) con umbral |den| <= 1e-6 -> NaN sin sesgos aditivos.
 - 15 Índices ASTER (VNIR + SWIR + TIR), 9 Índices Sentinel-2 MSI (10m-20m) y 3 Índices Landsat 8/9 OLI.
 - Renderizadores RGBA de ultra-contraste con transparencia selectiva de fondo estéril e isolíneas auríferas.

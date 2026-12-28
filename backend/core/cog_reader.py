@@ -1,5 +1,5 @@
 """
-Lector Nativo Cloud-Optimized GeoTIFF (COG) vía HTTP Range — GeoAuV2
+Lector Nativo Cloud-Optimized GeoTIFF (COG) vía HTTP Range — GeoAu
 Permite consultar en tiempo real reflectancia calibrada de superficie de 16 bits (Sentinel-2 L2A BOA)
 y topografía radar oficial de 30 metros (Copernicus DEM GLO-30 float32) descargando únicamente
 las teselas internas del cuadrante de estudio sin requerir binarios GDAL pesados en entorno serverless.
@@ -40,7 +40,7 @@ def _http_range_get(url: str, start: int, end_inclusive: int, timeout: float = 4
         url,
         headers={
             "Range": f"bytes={start}-{end_inclusive}",
-            "User-Agent": "GeoAuV2/2.3 ScientificCOGReader",
+            "User-Agent": "GeoAu/2.3 ScientificCOGReader",
         },
     )
     with urllib.request.urlopen(req, timeout=timeout, context=_ssl_ctx()) as resp:
@@ -604,7 +604,7 @@ def _get_pc_sas_token(collection: str, timeout: float = 4.5) -> Optional[str]:
     try:
         req = urllib.request.Request(
             f"{PLANETARY_COMPUTER_SAS_URL}/{collection}",
-            headers={"User-Agent": "GeoAuV2/2.5"},
+            headers={"User-Agent": "GeoAu/2.5"},
         )
         with urllib.request.urlopen(req, timeout=timeout, context=_ssl_ctx()) as resp:
             tok = json.loads(resp.read().decode("utf-8")).get("token")
@@ -626,7 +626,7 @@ def _pc_stac_search(collection: str, bbox_wgs84: List[float], limit: int = 2, ti
         req = urllib.request.Request(
             PLANETARY_COMPUTER_STAC_URL,
             data=payload,
-            headers={"Content-Type": "application/json", "User-Agent": "GeoAuV2/2.5"},
+            headers={"Content-Type": "application/json", "User-Agent": "GeoAu/2.5"},
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=timeout, context=_ssl_ctx()) as resp:

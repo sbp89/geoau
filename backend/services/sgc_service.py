@@ -1,5 +1,5 @@
 """
-Servicio de Consulta Oficial al Servicio Geológico Colombiano (SGC) — GeoAuV2
+Servicio de Consulta Oficial al Servicio Geológico Colombiano (SGC) — GeoAu
 Ejecución concurrente con respaldo multicapa en servidores ArcGIS REST, caché en memoria
 y degradación continua para regiones internacionales.
 """
@@ -57,7 +57,7 @@ class SGCService:
 
         try:
             url = f"{endpoint_url}/query?{urllib.parse.urlencode(params)}"
-            req = urllib.request.Request(url, headers={"User-Agent": "GeoAuV2/2.2"})
+            req = urllib.request.Request(url, headers={"User-Agent": "GeoAu/2.2"})
             with urllib.request.urlopen(req, timeout=timeout_sec, context=ctx) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 if "error" not in data and isinstance(data.get("features"), list):
@@ -68,7 +68,7 @@ class SGCService:
         try:
             params_json = dict(params, f="json")
             url_json = f"{endpoint_url}/query?{urllib.parse.urlencode(params_json)}"
-            req = urllib.request.Request(url_json, headers={"User-Agent": "GeoAuV2/2.2"})
+            req = urllib.request.Request(url_json, headers={"User-Agent": "GeoAu/2.2"})
             with urllib.request.urlopen(req, timeout=timeout_sec, context=ctx) as resp:
                 raw = json.loads(resp.read().decode("utf-8"))
                 if "error" in raw:

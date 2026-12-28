@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0b1120" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>GeoAuV2 — Plataforma Inteligente de Prospección Aurífera</title>
+  <title>GeoAu — Plataforma Inteligente de Prospección Aurífera</title>
   <meta name="description" content="Plataforma avanzada de prospección aurífera con mapas satelitales sin nubes, fusión multisensor (Sentinel-2, ASTER, Landsat), IA geocientífica, magnetometría 3D, perfil transversal y cruce catastral ANM/SGC." />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="/css/styles.css?v=2.9.6" />
+  <link rel="stylesheet" href="/css/styles.css?v=3.0.0" />
 </head>
 <body class="simple-mode">
   <!-- Barra Superior Ejecutiva -->
@@ -22,7 +22,7 @@
       <div class="brand">
         <div class="brand-icon" aria-hidden="true">Au</div>
         <div>
-          <div class="brand-title">GeoAuV2 <span class="badge-version">v2.5.0</span></div>
+          <div class="brand-title">GeoAu <span class="badge-version">v2.5.0</span></div>
           <div class="brand-sub" data-i18n="subtitle">Detector Satelital de Depósitos de Oro por Escala de Colores</div>
         </div>
       </div>
@@ -90,7 +90,7 @@
         <div class="brand">
           <div class="brand-icon" aria-hidden="true">Au</div>
           <div>
-            <div class="brand-title">GeoAuV2 <span class="badge-version">v2.5.0</span></div>
+            <div class="brand-title">GeoAu <span class="badge-version">v2.5.0</span></div>
             <div class="brand-sub">Estudio Satelital de Depósitos de Oro</div>
           </div>
         </div>
@@ -224,7 +224,7 @@
     </aside>
 
     <!-- Riel Vertical de Flujo Geocientífico (Modo Técnico) -->
-    <nav class="step-rail" id="stepRail" aria-label="Módulos geocientíficos de GeoAuV2">
+    <nav class="step-rail" id="stepRail" aria-label="Módulos geocientíficos de GeoAu">
       <button class="step-btn active" data-step="1" title="1. Ubicación, Sensores y Mosaico Sin Nubes">
         <span class="step-num">1</span><span class="step-lbl" data-i18n="s1">Zona &amp; Sat</span>
       </button>
@@ -459,7 +459,7 @@
             </select>
             <button id="btnClearSamples" class="btn-ghost btn-small">Limpiar (<span id="sampleCount">0</span>)</button>
           </div>
-          <small class="muted-note">Con 0 muestras manuales, GeoAuV2 selecciona automáticamente semillas espectrales de alta pureza en el cuadrante.</small>
+          <small class="muted-note">Con 0 muestras manuales, GeoAu selecciona automáticamente semillas espectrales de alta pureza en el cuadrante.</small>
         </div>
 
         <div class="card-block">
@@ -896,7 +896,7 @@
       <div id="loadingOverlay" class="loading-overlay hidden">
         <div class="loader-card">
           <div class="spinner"></div>
-          <div class="loading-title">Estudiando Depósitos de Oro en GeoAuV2...</div>
+          <div class="loading-title">Estudiando Depósitos de Oro en GeoAu...</div>
           <div class="loading-sub" id="loadingStepText">Leyendo satélite libre de nubes y elevación oficial del terreno</div>
           <div class="progress-track"><div id="loadingProgressBar" class="progress-fill" style="width: 18%;"></div></div>
         </div>
@@ -1100,7 +1100,7 @@
   <div id="cloudModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="row-between">
-        <h2>☁ Base de Datos Cloud GeoAuV2</h2>
+        <h2>☁ Base de Datos Cloud GeoAu</h2>
         <button id="btnCloseModal" class="btn-icon">✕</button>
       </div>
       <p class="muted-note">Corridas recientes de prospección aurífera y proyectos guardados con seguridad RLS.</p>
@@ -1113,7 +1113,7 @@
     <div class="modal-card modal-report-wide">
       <div class="row-between report-modal-head">
         <div>
-          <h2 id="reportModalTitle" style="margin:0;">📄 Informe Técnico Imprimible con Mapas — GeoAuV2</h2>
+          <h2 id="reportModalTitle" style="margin:0;">📄 Informe Técnico Imprimible con Mapas — GeoAu</h2>
           <small class="muted-note">Vista previa lista para imprimir o guardar como PDF conservando mapas y colores.</small>
         </div>
         <div class="btn-row" style="margin:0;align-items:center;">
@@ -1123,7 +1123,7 @@
         </div>
       </div>
       <div class="report-frame-wrap">
-        <iframe id="reportPreviewFrame" title="Vista previa del informe GeoAuV2"></iframe>
+        <iframe id="reportPreviewFrame" title="Vista previa del informe GeoAu"></iframe>
       </div>
     </div>
   </div>
@@ -1135,7 +1135,7 @@
 
       <div class="pin-brand-center">
         <div class="brand-icon pin-logo-icon" aria-hidden="true">Au</div>
-        <h1 id="loginModalTitle">GeoAuV2</h1>
+        <h1 id="loginModalTitle">GeoAu</h1>
         <p class="pin-subtitle">🔒 Ingresa el PIN de 4 dígitos</p>
       </div>
 
@@ -1238,6 +1238,6 @@
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-  <script src="/js/app.js?v=2.9.6"></script>
+  <script src="/js/app.js?v=3.0.0"></script>
 </body>
 </html>

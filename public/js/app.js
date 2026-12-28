@@ -1,14 +1,15 @@
 /* ============================================================================
-   GeoAuV2 — Motor Interactivo Frontend de Prospección Aurífera
+   GeoAu — Motor Interactivo Frontend de Prospección Aurífera
    Mapas satelitales sin nubes HD, visualización de focos de oro con isolíneas,
    buscador inteligente, radar de 4 pilares, corte transversal A–B, exportación
    directa a GPS (.GPX / .KML), magnetometría 3D y persistencia en la nube.
    ============================================================================ */
 
-const AUTH_TOKEN_KEY = "geoauv2_pin_token";
+const AUTH_TOKEN_KEY = "geoau_pin_token";
+const LEGACY_PIN_TOKEN_KEY = "geoauv2_pin_token";
 const LEGACY_AUTH_TOKEN_KEY = "geoauv2_auth_token";
 const LEGACY_AUTH_USER_KEY = "geoauv2_auth_user";
-const LAST_GPS_STORAGE_KEY = "geoauv2_last_device_gps";
+const LAST_GPS_STORAGE_KEY = "geoau_last_device_gps";
 const PIN_LENGTH = 4;
 
 const state = {
@@ -1098,7 +1099,7 @@ function bindUIEvents() {
     if (!state.analysis) return;
     downloadTextFile(
       JSON.stringify(state.analysis.targets_geojson, null, 2),
-      "focos_oro_geoauv2.geojson",
+      "focos_oro_geoau.geojson",
       "application/geo+json"
     );
     showToast("Archivo GeoJSON exportado.");
@@ -1106,7 +1107,7 @@ function bindUIEvents() {
 
   document.getElementById("btnExportCsv").addEventListener("click", () => {
     if (!state.analysis) return;
-    downloadTextFile(state.analysis.targets_csv, "focos_oro_geoauv2.csv", "text/csv;charset=utf-8");
+    downloadTextFile(state.analysis.targets_csv, "focos_oro_geoau.csv", "text/csv;charset=utf-8");
     showToast("Tabla CSV exportada.");
   });
 
@@ -1129,7 +1130,7 @@ function bindUIEvents() {
   document.getElementById("btnDownloadGee").addEventListener("click", () => {
     const code = document.getElementById("geeCodeBox").textContent;
     const tpl = document.getElementById("selGeeTemplate").value;
-    downloadTextFile(code, `geoauv2_${tpl}.js`, "application/javascript");
+    downloadTextFile(code, `geoau_${tpl}.js`, "application/javascript");
   });
 
   // Modales: Transparencia Metodológica ('¿Qué se usa?'), Guía y Nube + Navegación Móvil
@@ -2714,7 +2715,7 @@ async function runPipeline(customName = null) {
     state.analysis = data;
     renderAllAnalysisViews(data);
   } catch (err) {
-    console.error("Error ejecutando análisis GeoAuV2:", err);
+    console.error("Error ejecutando análisis GeoAu:", err);
     showToast("Error procesando el cuadrante: " + err.message);
   } finally {
     stopLoadingProgress();
@@ -3927,7 +3928,7 @@ window.copyAnmFichaById = function (fichaId) {
     `PTO / PTI: ${f.pto_pti}`,
     `Instrumento Ambiental: ${f.instrumento_ambiental}`,
     Number.isFinite(Number(f.centroid_lat)) ? `Centroide GPS: ${Number(f.centroid_lat).toFixed(6)}, ${Number(f.centroid_lon).toFixed(6)}` : null,
-    `Fuente: Catastro Minero Oficial ANM (consultado en GeoAuV2)`,
+    `Fuente: Catastro Minero Oficial ANM (consultado en GeoAu)`,
   ].filter(Boolean).join("\n");
   copyToClipboard(lines, `Ficha ANM ${f.expediente} copiada al portapapeles`);
 };
@@ -4733,7 +4734,7 @@ function exportTargetsGpx() {
     showToast("No hay focos de oro activos para exportar a GPX.");
     return;
   }
-  const roiName = escapeXml(state.analysis.metadata.roi_name || "GeoAuV2");
+  const roiName = escapeXml(state.analysis.metadata.roi_name || "GeoAu");
   const wpts = targets
     .map((t) => {
       const la = t.peak_lat ?? t.lat;
@@ -4750,7 +4751,7 @@ function exportTargetsGpx() {
     .join("\n");
 
   const gpx = `<?xml version="1.0" encoding="UTF-8"?>
-<gpx version="1.1" creator="GeoAuV2 Prospeccion Aurifera" xmlns="http://www.topografix.com/GPX/1/1">
+<gpx version="1.1" creator="GeoAu Prospeccion Aurifera" xmlns="http://www.topografix.com/GPX/1/1">
   <metadata>
     <name>Focos Auriferos — ${roiName}</name>
     <time>${new Date().toISOString()}</time>
@@ -4768,7 +4769,7 @@ function exportTargetsKml() {
     showToast("No hay focos de oro activos para exportar a KML.");
     return;
   }
-  const roiName = escapeXml(state.analysis.metadata.roi_name || "GeoAuV2");
+  const roiName = escapeXml(state.analysis.metadata.roi_name || "GeoAu");
   const placemarks = targets
     .map((t) => {
       const la = t.peak_lat ?? t.lat;
@@ -4801,7 +4802,7 @@ function exportTargetsKml() {
   const kml = `<?xml version="1.0" encoding="UTF-8"?>
 <kml xmlns="http://www.opengis.net/kml/2.2">
   <Document>
-    <name>GeoAuV2 — ${roiName}</name>
+    <name>GeoAu — ${roiName}</name>
     <Style id="styleP1">
       <LineStyle><color>ff47e0fd</color><width>2.5</width></LineStyle>
       <PolyStyle><color>55303bff</color></PolyStyle>
@@ -5120,7 +5121,21 @@ function escapeHtmlStr(val) {
 }
 
 function getStoredAuthToken() {
-  return localStorage.getItem(AUTH_TOKEN_KEY) || sessionStorage.getItem(AUTH_TOKEN_KEY) || null;
+  const current = localStorage.getItem(AUTH_TOKEN_KEY) || sessionStorage.getItem(AUTH_TOKEN_KEY);
+  if (current) return current;
+  const legacyLocal = localStorage.getItem(LEGACY_PIN_TOKEN_KEY);
+  if (legacyLocal) {
+    localStorage.setItem(AUTH_TOKEN_KEY, legacyLocal);
+    localStorage.removeItem(LEGACY_PIN_TOKEN_KEY);
+    return legacyLocal;
+  }
+  const legacySession = sessionStorage.getItem(LEGACY_PIN_TOKEN_KEY);
+  if (legacySession) {
+    sessionStorage.setItem(AUTH_TOKEN_KEY, legacySession);
+    sessionStorage.removeItem(LEGACY_PIN_TOKEN_KEY);
+    return legacySession;
+  }
+  return null;
 }
 
 function saveAuthSession(token, user, remember = true) {
@@ -5130,8 +5145,10 @@ function saveAuthSession(token, user, remember = true) {
   const other = remember ? sessionStorage : localStorage;
   other.removeItem(AUTH_TOKEN_KEY);
   store.setItem(AUTH_TOKEN_KEY, token);
+  localStorage.removeItem(LEGACY_PIN_TOKEN_KEY);
   localStorage.removeItem(LEGACY_AUTH_TOKEN_KEY);
   localStorage.removeItem(LEGACY_AUTH_USER_KEY);
+  sessionStorage.removeItem(LEGACY_PIN_TOKEN_KEY);
   sessionStorage.removeItem(LEGACY_AUTH_TOKEN_KEY);
   sessionStorage.removeItem(LEGACY_AUTH_USER_KEY);
 }
@@ -5216,8 +5233,10 @@ function clearAuthSession() {
   state.currentUser = null;
   localStorage.removeItem(AUTH_TOKEN_KEY);
   sessionStorage.removeItem(AUTH_TOKEN_KEY);
+  localStorage.removeItem(LEGACY_PIN_TOKEN_KEY);
   localStorage.removeItem(LEGACY_AUTH_TOKEN_KEY);
   localStorage.removeItem(LEGACY_AUTH_USER_KEY);
+  sessionStorage.removeItem(LEGACY_PIN_TOKEN_KEY);
   sessionStorage.removeItem(LEGACY_AUTH_TOKEN_KEY);
   sessionStorage.removeItem(LEGACY_AUTH_USER_KEY);
   resetPinBuffer(true);
@@ -5339,7 +5358,7 @@ async function submitPinLogin() {
     saveAuthSession(out.token, out.user, remember);
     state.pinBuffer = "";
     document.getElementById("authLoginOverlay")?.classList.add("hidden");
-    showToast("Acceso concedido · GeoAuV2");
+    showToast("Acceso concedido · GeoAu");
     await startGeoAuWorkspace();
   } catch (_) {
     setPinError("No fue posible verificar el acceso. Intenta de nuevo.");
@@ -5513,8 +5532,8 @@ async function openPrintableReport() {
     return true;
   }
 
-  const nameSlug = String(analysis?.metadata?.roi_name || "GeoAuV2").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 42);
-  downloadTextFile(finalHtml, `Informe_GeoAuV2_${nameSlug}.html`, "text/html;charset=utf-8");
+  const nameSlug = String(analysis?.metadata?.roi_name || "GeoAu").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 42);
+  downloadTextFile(finalHtml, `Informe_GeoAu_${nameSlug}.html`, "text/html;charset=utf-8");
   return true;
 }
 
@@ -5943,8 +5962,8 @@ function bindMapContextMenuEvents() {
   document.getElementById("btnDownloadReportHtml")?.addEventListener("click", () => {
     const rawHtml = state.latestSyncedReportHtml || state.analysis?.standalone_report_html;
     if (!rawHtml) return;
-    const slug = String(state.analysis?.metadata?.roi_name || "GeoAuV2").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 42);
-    downloadTextFile(rawHtml, `Informe_GeoAuV2_${slug}.html`, "text/html;charset=utf-8");
+    const slug = String(state.analysis?.metadata?.roi_name || "GeoAu").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 42);
+    downloadTextFile(rawHtml, `Informe_GeoAu_${slug}.html`, "text/html;charset=utf-8");
     showToast("Informe .HTML con mapas descargado.");
   });
 }

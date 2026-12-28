@@ -1,5 +1,5 @@
 """
-Favorabilidad Mineral Ponderada, Prospectividad Aurífera Integrada y Plan Exploratorio — GeoAuV2
+Favorabilidad Mineral Ponderada, Prospectividad Aurífera Integrada y Plan Exploratorio — GeoAu
 - Suma ponderada normalizada Σ(wi*xi)/Σ(wi) con compuerta física de amplitud mineralógica (`physical_gate`)
   para evitar que escenas estériles se inflen artificialmente por estiramiento local P2-P98.
 - Aislamiento estricto del modo aluvial (`alluvial_power` actúa exclusivamente en `aluvial_placer`).
@@ -930,7 +930,7 @@ def build_geoai_exploration_plan(
     sgc_metrics: Dict[str, Any],
     is_open_ocean: bool = False,
 ) -> Dict[str, Any]:
-    """Genera el Plan Operativo de Exploración Aurífera por Fases del Motor Analítico GeoAuV2."""
+    """Genera el Plan Operativo de Exploración Aurífera por Fases del Motor Analítico GeoAu."""
     model_cfg = DEPOSIT_MODELS.get(deposit_model, DEPOSIT_MODELS["orogenico_vetas"])
     nearest_dep = sgc_metrics.get("nearest_deposit_name") or "ocurrencias del cinturón metalogénico"
 
@@ -1011,7 +1011,7 @@ def build_geoai_exploration_plan(
     )
 
     narrative = (
-        f"El motor analítico GeoAuV2 evaluó el cuadrante bajo el modelo {model_cfg['label']}, registrando un Índice de Prospectividad "
+        f"El motor analítico GeoAu evaluó el cuadrante bajo el modelo {model_cfg['label']}, registrando un Índice de Prospectividad "
         f"Aurífera (MPI) de {mpi}/100 con {targets_count} blanco(s) delimitado(s) ({p1_count} de Prioridad 1 — Alta). {swir_note}"
     )
     return {
