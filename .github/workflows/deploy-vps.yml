@@ -91,7 +91,7 @@ jobs:
 
           echo "==> Checking ${URL}/..."
           HTTP_BODY="$(curl -fsS --max-time 15 "${URL}/")"
-          if ! printf '%s' "$HTTP_BODY" | grep -q "GeoAu"; then
+          if ! grep -Fq "GeoAu" <<< "$HTTP_BODY"; then
             echo "ERROR: Root page at ${URL}/ did not contain 'GeoAu'." >&2
             exit 1
           fi
