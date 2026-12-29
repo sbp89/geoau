@@ -71,8 +71,8 @@ from backend.core.prospectivity import (
 )
 from backend.core.report_generator import (
     LAYER_REPORT_META,
-    build_faithful_report_map_jpeg_b64,
     build_layer_legend_html,
+    build_report_map_pair_jpeg_b64,
     build_standalone_html_report,
 )
 from backend.core.structural import (
@@ -1309,7 +1309,7 @@ def api_report_render_map(payload: Dict[str, Any]) -> Dict[str, Any]:
         "vector_layers": (payload or {}).get("vector_layers") or {},
         "raster_overlays": ro_subset,
     }
-    map_uri = build_faithful_report_map_jpeg_b64(
+    map_uri, ref_map_uri = build_report_map_pair_jpeg_b64(
         mini_analysis,
         overlay_key=overlay_key,
         basemap_key=basemap_key,
@@ -1321,12 +1321,13 @@ def api_report_render_map(payload: Dict[str, Any]) -> Dict[str, Any]:
         show_targets=show_targets,
     )
     meta_cfg = LAYER_REPORT_META.get(overlay_key) or {
-        "title": "Mapa Satelital GeoAu",
+        "title": "Mapa de Prospección GeoAu",
         "caption": "Vista sincronizada desde el visor cartográfico del aplicativo.",
     }
     caption_html = f"<strong>{meta_cfg['title']}:</strong> {meta_cfg['caption']}"
     return {
         "map_jpeg_uri": map_uri,
+        "ref_map_jpeg_uri": ref_map_uri,
         "layer_title": meta_cfg["title"],
         "caption_html": caption_html,
         "legend_html": build_layer_legend_html(overlay_key),

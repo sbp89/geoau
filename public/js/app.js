@@ -5506,9 +5506,11 @@ async function openPrintableReport() {
         const rendered = await resp.json();
         const doc = new DOMParser().parseFromString(rawHtml, "text/html");
         const imgEl = doc.getElementById("reportMainMapImg");
+        const refImgEl = doc.getElementById("reportRefMapImg");
         const capEl = doc.getElementById("reportMainMapCap");
         const legEl = doc.getElementById("reportMainMapLegend");
         if (imgEl && rendered.map_jpeg_uri) imgEl.setAttribute("src", rendered.map_jpeg_uri);
+        if (refImgEl && rendered.ref_map_jpeg_uri) refImgEl.setAttribute("src", rendered.ref_map_jpeg_uri);
         if (capEl && rendered.caption_html) capEl.innerHTML = rendered.caption_html;
         if (legEl && rendered.legend_html) legEl.innerHTML = rendered.legend_html;
         finalHtml = "<!DOCTYPE html>\n" + doc.documentElement.outerHTML;

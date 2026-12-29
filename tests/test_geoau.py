@@ -768,7 +768,9 @@ class TestGeoAuCoreAndAPI(unittest.TestCase):
         self.assertIn("active_equations", audit)
         self.assertIn("prefeasibility_scope", audit)
         self.assertGreaterEqual(len(audit["sources_active"]), 4)
-        self.assertIn("Trazabilidad Científica", body["standalone_report_html"])
+        self.assertIn("Plan Práctico de Verificación", body["standalone_report_html"])
+        self.assertIn("Referencia Satelital", body["standalone_report_html"])
+        self.assertNotIn("Trazabilidad Científica", body["standalone_report_html"])
 
     def test_printable_pdf_report_with_map_images(self) -> None:
         from PIL import Image
@@ -836,16 +838,24 @@ class TestGeoAuCoreAndAPI(unittest.TestCase):
             },
         }
         report_html = build_standalone_html_report(mock_analysis)
-        self.assertEqual(report_html.count("data:image/jpeg;base64,"), 1)
-        m_jpg = re.search(r"data:image/jpeg;base64,([A-Za-z0-9+/=]+)", report_html)
-        self.assertIsNotNone(m_jpg)
-        im_map = Image.open(io.BytesIO(base64.b64decode(m_jpg.group(1))))
-        self.assertGreaterEqual(im_map.width, 960)
-        self.assertGreaterEqual(im_map.height, 600)
+        self.assertEqual(report_html.count("data:image/jpeg;base64,"), 2)
+        jpg_matches = re.findall(r"data:image/jpeg;base64,([A-Za-z0-9+/=]+)", report_html)
+        self.assertEqual(len(jpg_matches), 2)
+        self.assertNotEqual(jpg_matches[0], jpg_matches[1])
+        for b64_img in jpg_matches:
+            raw_jpg = base64.b64decode(b64_img)
+            self.assertLessEqual(len(raw_jpg), 190_000)
+            im_map = Image.open(io.BytesIO(raw_jpg))
+            self.assertGreaterEqual(im_map.width, 820)
+            self.assertGreaterEqual(im_map.height, 560)
 
+        report_text_only = re.sub(r"data:image/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+", "", report_html)
         for expected in (
+            "reportMainMapImg",
+            "reportRefMapImg",
+            "Referencia Satelital",
+            "Plan Práctico de Verificación",
             "EVIDENCIA ALTA DE ORO",
-            "Trazabilidad Científica",
             "window.print()",
             "⛔ En RUNAP",
             "EXP-123",
@@ -855,7 +865,27 @@ class TestGeoAuCoreAndAPI(unittest.TestCase):
             "7°56",
         ):
             self.assertIn(expected, report_html)
-        self.assertLess(len(report_html), 450_000)
+
+        for forbidden_ip in (
+            "Sentinel-2",
+            "Copernicus",
+            "JRC",
+            "HAND",
+            "SAR",
+            "SWIR",
+            "STAC",
+            "K-Means",
+            "Random Forest",
+            "Concordancia",
+            "Ganancia espacial",
+            "Trazabilidad Científica",
+            "ASTER",
+            "Landsat",
+            "Nubes SCL",
+        ):
+            self.assertNotIn(forbidden_ip, report_text_only)
+
+        self.assertLess(len(report_html), 550_000)
 
         # Endpoint de sincronización de mapa según vista en vivo
         r_sync = self.client.post("/api/report/render-map", json={
@@ -876,8 +906,12 @@ class TestGeoAuCoreAndAPI(unittest.TestCase):
         self.assertEqual(r_sync.status_code, 200)
         d_sync = r_sync.json()
         self.assertTrue(d_sync["map_jpeg_uri"].startswith("data:image/jpeg;base64,"))
-        im_sync = Image.open(io.BytesIO(base64.b64decode(d_sync["map_jpeg_uri"].split(",", 1)[1])))
-        self.assertGreaterEqual(im_sync.width, 960)
+        self.assertTrue(d_sync["ref_map_jpeg_uri"].startswith("data:image/jpeg;base64,"))
+        self.assertNotEqual(d_sync["map_jpeg_uri"], d_sync["ref_map_jpeg_uri"])
+        for k_uri in ("map_jpeg_uri", "ref_map_jpeg_uri"):
+            im_sync = Image.open(io.BytesIO(base64.b64decode(d_sync[k_uri].split(",", 1)[1])))
+            self.assertGreaterEqual(im_sync.width, 820)
+            self.assertGreaterEqual(im_sync.height, 560)
         self.assertIn("Escala 5 Colores", d_sync["layer_title"])
 
     def test_multiformat_coordinate_parser_and_api(self) -> None:
