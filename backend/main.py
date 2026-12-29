@@ -1368,18 +1368,18 @@ def api_cron_sync_mining(
             raise HTTPException(status_code=401, detail="No autorizado para ejecutar tarea Cron")
 
     key_districts = [p for p in DISTRICT_PRESETS if p["country"] == "Colombia" and p["id"] != "bogota_control"][:5]
-    records_to_upsert: List[Dict[str, Any]] = []
+    records_by_exp: Dict[str, Dict[str, Any]] = {}
 
     for dist in key_districts:
         bbox = point_to_bbox(dist["lat"], dist["lon"], size_km=6.0)
         _, layers = ANMService.get_cadastre_data(bbox)
         for t_feat in layers.get("titulos_vigentes", {}).get("features", [])[:15]:
             props = t_feat.get("properties") or {}
-            exp = str(props.get("CODIGO_EXPEDIENTE") or props.get("NUMERO_EXPEDIENTE") or props.get("EXPEDIENTE") or "").strip()
+            exp = str(props.get("CODIGO_EXPEDIENTE") or props.get("NUMERO_EXPEDIENTE") or props.get("EXPEDIENTE") or "").strip()[:95]
             if not exp:
                 continue
-            records_to_upsert.append({
-                "expediente": exp[:95],
+            records_by_exp[exp] = {
+                "expediente": exp,
                 "record_type": "titulo",
                 "titular": str(props.get("NOMBRE_DE_TITULAR") or props.get("TITULAR") or "Concesionario")[:180],
                 "estado": str(props.get("ESTADO") or "Vigente")[:80],
@@ -1393,7 +1393,9 @@ def api_cron_sync_mining(
                 "max_lon": bbox[2],
                 "max_lat": bbox[3],
                 "geom_geojson": t_feat.get("geometry"),
-            })
+            }
+
+    records_to_upsert = list(records_by_exp.values())
 
     synced_count = SupabaseService.upsert_cadastre_records(records_to_upsert)
     SupabaseService.log_sync(

@@ -4,14 +4,11 @@ Con respaldo dual entre WebGIS ANM y Visor Público de Catastro Minero.
 """
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-import json
 import math
 import re
-import ssl
 from typing import Any, Dict, List, Optional, Tuple
-import urllib.parse
-import urllib.request
 
+import httpx
 from shapely.geometry import box as shp_box, shape as shp_shape
 
 from backend.config import (
@@ -21,6 +18,7 @@ from backend.config import (
     ANM_TITULOS_URLS,
     RUNAP_URLS,
 )
+from backend.utils.net_utils import make_ipv4_httpx_client
 
 
 class ANMService:
@@ -357,7 +355,7 @@ class ANMService:
         return inside, nearby
 
     @staticmethod
-    def _fetch_anm_single(endpoint_url: str, bbox: List[float], timeout_sec: float = 3.8) -> List[Dict[str, Any]] | None:
+    def _fetch_anm_single(endpoint_url: str, bbox: List[float], timeout_sec: float = 7.5) -> List[Dict[str, Any]] | None:
         min_lon, min_lat, max_lon, max_lat = bbox
         params = {
             "geometry": f"{min_lon},{min_lat},{max_lon},{max_lat}",
@@ -370,27 +368,28 @@ class ANMService:
             "resultRecordCount": "160",
             "f": "geojson",
         }
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
+        query_url = f"{endpoint_url}/query"
+        headers = {"User-Agent": "GeoAu/2.5"}
 
-        try:
-            url = f"{endpoint_url}/query?{urllib.parse.urlencode(params)}"
-            req = urllib.request.Request(url, headers={"User-Agent": "GeoAu/2.2"})
-            with urllib.request.urlopen(req, timeout=timeout_sec, context=ctx) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                if "error" not in data and isinstance(data.get("features"), list):
-                    return data["features"]
-        except Exception:
-            pass
+        with make_ipv4_httpx_client(timeout_sec=timeout_sec, verify=False) as client:
+            try:
+                resp = client.get(query_url, params=params, headers=headers)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    if isinstance(data, dict) and "error" not in data and isinstance(data.get("features"), list):
+                        return data["features"]
+            except (httpx.TimeoutException, httpx.ConnectError):
+                return None
+            except Exception:
+                pass
 
-        try:
-            params["f"] = "json"
-            url = f"{endpoint_url}/query?{urllib.parse.urlencode(params)}"
-            req = urllib.request.Request(url, headers={"User-Agent": "GeoAu/2.2"})
-            with urllib.request.urlopen(req, timeout=timeout_sec, context=ctx) as resp:
-                raw = json.loads(resp.read().decode("utf-8"))
-                if "error" in raw:
+            try:
+                params_json = dict(params, f="json")
+                resp = client.get(query_url, params=params_json, headers=headers)
+                if resp.status_code != 200:
+                    return None
+                raw = resp.json()
+                if not isinstance(raw, dict) or "error" in raw:
                     return None
                 feats: List[Dict[str, Any]] = []
                 for f_raw in raw.get("features", []):
@@ -402,11 +401,11 @@ class ANMService:
                             "geometry": {"type": "Polygon", "coordinates": geom["rings"]},
                         })
                 return feats
-        except Exception:
-            return None
+            except Exception:
+                return None
 
     @staticmethod
-    def _fetch_anm_cascade(urls: List[str], bbox: List[float], timeout_sec: float = 3.8) -> List[Dict[str, Any]]:
+    def _fetch_anm_cascade(urls: List[str], bbox: List[float], timeout_sec: float = 7.5) -> List[Dict[str, Any]]:
         for url in urls:
             res = ANMService._fetch_anm_single(url, bbox, timeout_sec)
             if res is not None:
@@ -441,11 +440,11 @@ class ANMService:
         roi_box = shp_box(float(bbox[0]), float(bbox[1]), float(bbox[2]), float(bbox[3]))
 
         with ThreadPoolExecutor(max_workers=5) as ex:
-            f_tit = ex.submit(ANMService._fetch_anm_cascade, ANM_TITULOS_URLS, surround_bbox, 3.8)
-            f_sol = ex.submit(ANMService._fetch_anm_cascade, ANM_SOLICITUDES_URLS, surround_bbox, 3.6)
-            f_res = ex.submit(ANMService._fetch_anm_cascade, ANM_RESERVA_URLS, bbox, 3.2)
-            f_etn = ex.submit(ANMService._fetch_anm_cascade, ANM_INDIGENA_URLS, bbox, 3.2)
-            f_run = ex.submit(ANMService._fetch_anm_cascade, RUNAP_URLS, bbox, 3.4)
+            f_tit = ex.submit(ANMService._fetch_anm_cascade, ANM_TITULOS_URLS, surround_bbox, 7.5)
+            f_sol = ex.submit(ANMService._fetch_anm_cascade, ANM_SOLICITUDES_URLS, surround_bbox, 7.5)
+            f_res = ex.submit(ANMService._fetch_anm_cascade, ANM_RESERVA_URLS, bbox, 5.5)
+            f_etn = ex.submit(ANMService._fetch_anm_cascade, ANM_INDIGENA_URLS, bbox, 5.5)
+            f_run = ex.submit(ANMService._fetch_anm_cascade, RUNAP_URLS, bbox, 5.5)
             titulos_raw = f_tit.result()
             solicitudes_raw = f_sol.result()
             reservas = f_res.result()

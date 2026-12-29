@@ -1140,6 +1140,100 @@ class TestGeoAuCoreAndAPI(unittest.TestCase):
         self.assertIsNotNone(ficha["centroid_lat"])
         self.assertGreater(ficha["perimeter_km"], 0.5)
 
+    def test_ipv4_first_dns_ordering_and_ipv6_only(self) -> None:
+        import os
+        import socket
+        from backend.utils.net_utils import install_ipv4_first_dns
+
+        orig_getaddrinfo = socket.getaddrinfo
+        orig_env = os.environ.get("GEOAU_IPV4_FIRST")
+        try:
+            mixed = [
+                (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::1", 443, 0, 0)),
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("198.51.100.1", 443)),
+                (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::2", 443, 0, 0)),
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("198.51.100.2", 443)),
+            ]
+            ipv6_only = [
+                (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::9", 443, 0, 0)),
+            ]
+
+            def fake_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
+                if host == "ipv6-only.test":
+                    return list(ipv6_only)
+                return list(mixed)
+
+            # Desactivado con GEOAU_IPV4_FIRST=0 no debe envolver socket.getaddrinfo
+            os.environ["GEOAU_IPV4_FIRST"] = "0"
+            socket.getaddrinfo = fake_getaddrinfo
+            install_ipv4_first_dns()
+            self.assertIs(socket.getaddrinfo, fake_getaddrinfo)
+
+            # Activado ordena AF_INET primero preservando orden relativo y es idempotente
+            os.environ["GEOAU_IPV4_FIRST"] = "1"
+            install_ipv4_first_dns()
+            wrapped_once = socket.getaddrinfo
+            install_ipv4_first_dns()
+            self.assertIs(socket.getaddrinfo, wrapped_once)
+
+            res_mixed = socket.getaddrinfo("dual.test", 443, socket.AF_UNSPEC)
+            self.assertEqual(
+                [r[4][0] for r in res_mixed],
+                ["198.51.100.1", "198.51.100.2", "2001:db8::1", "2001:db8::2"],
+            )
+
+            # Hosts solo-IPv6 se preservan intactos
+            res_v6 = socket.getaddrinfo("ipv6-only.test", 443, socket.AF_UNSPEC)
+            self.assertEqual(res_v6, ipv6_only)
+
+            # Cuando el caller pide explícitamente AF_INET6 no se altera el orden
+            res_explicit_v6 = socket.getaddrinfo("dual.test", 443, socket.AF_INET6)
+            self.assertEqual(res_explicit_v6, mixed)
+        finally:
+            socket.getaddrinfo = orig_getaddrinfo
+            if orig_env is None:
+                os.environ.pop("GEOAU_IPV4_FIRST", None)
+            else:
+                os.environ["GEOAU_IPV4_FIRST"] = orig_env
+
+    def test_supabase_upsert_cadastre_deduplicates_expediente(self) -> None:
+        from unittest.mock import MagicMock, patch
+        import backend.services.supabase_service as sb_mod
+        from backend.services.supabase_service import SupabaseService
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 201
+        mock_client = MagicMock()
+        mock_client.post.return_value = mock_resp
+        mock_cm = MagicMock()
+        mock_cm.__enter__.return_value = mock_client
+        mock_cm.__exit__.return_value = False
+
+        records = [
+            {"expediente": " EXP-001 ", "estado": "Activo", "area_ha": 10.0},
+            {"expediente": "EXP-002", "estado": "Vigente", "area_ha": 20.0},
+            {"expediente": "EXP-001", "estado": "Suspendido", "area_ha": 12.5},
+            {"expediente": "   ", "estado": "Invalido", "area_ha": 1.0},
+            {"expediente": None, "estado": "Invalido", "area_ha": 1.0},
+        ]
+
+        with patch.object(sb_mod, "SUPABASE_URL", "https://example.supabase.co"), \
+             patch.object(sb_mod, "SUPABASE_KEY", "test-key"), \
+             patch("backend.services.supabase_service.httpx.Client", return_value=mock_cm):
+            synced = SupabaseService.upsert_cadastre_records(records)
+
+        self.assertEqual(synced, 2)
+        mock_client.post.assert_called_once()
+        call_args, call_kwargs = mock_client.post.call_args
+        self.assertEqual(
+            call_args[0],
+            "https://example.supabase.co/rest/v1/geoauv2_mining_cadastre?on_conflict=expediente",
+        )
+        sent = call_kwargs["json"]
+        self.assertEqual([r["expediente"] for r in sent], ["EXP-001", "EXP-002"])
+        self.assertEqual(sent[0]["estado"], "Suspendido")
+        self.assertEqual(sent[0]["area_ha"], 12.5)
+
     def test_zero_external_system_traces_in_repository(self) -> None:
         repo_root = Path(__file__).resolve().parent.parent
         forbidden_tokens = [

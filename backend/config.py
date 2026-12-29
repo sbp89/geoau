@@ -47,7 +47,10 @@ def _load_dotenv_files() -> None:
             continue
 
 
+from backend.utils.net_utils import install_ipv4_first_dns
+
 _load_dotenv_files()
+install_ipv4_first_dns()
 
 APP_NAME = "GeoAu"
 APP_TITLE = "GeoAu — Plataforma Inteligente de Prospección Aurífera"

@@ -164,12 +164,23 @@ class SupabaseService:
     def upsert_cadastre_records(cls, records: List[Dict[str, Any]]) -> int:
         if not cls.is_configured() or not records:
             return 0
+        deduped_by_exp: Dict[str, Dict[str, Any]] = {}
+        for rec in records:
+            if not isinstance(rec, dict):
+                continue
+            exp = str(rec.get("expediente") or "").strip()
+            if not exp:
+                continue
+            deduped_by_exp[exp] = {**rec, "expediente": exp}
+        deduped_records = list(deduped_by_exp.values())
+        if not deduped_records:
+            return 0
         try:
             url = f"{SUPABASE_URL.rstrip('/')}/rest/v1/geoauv2_mining_cadastre?on_conflict=expediente"
             headers = cls._headers("resolution=merge-duplicates,return=minimal")
             with httpx.Client(timeout=8.0) as client:
-                r = client.post(url, headers=headers, json=records)
-                return len(records) if r.status_code in (200, 201, 204) else 0
+                r = client.post(url, headers=headers, json=deduped_records)
+                return len(deduped_records) if r.status_code in (200, 201, 204) else 0
         except Exception:
             return 0
 

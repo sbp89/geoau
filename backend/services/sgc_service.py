@@ -4,13 +4,10 @@ Ejecución concurrente con respaldo multicapa en servidores ArcGIS REST, caché 
 y degradación continua para regiones internacionales.
 """
 from concurrent.futures import ThreadPoolExecutor
-import json
 import re
-import ssl
 from typing import Any, Dict, List, Tuple
-import urllib.parse
-import urllib.request
 
+import httpx
 from shapely.geometry import box as shp_box, shape as shp_shape
 
 from backend.config import (
@@ -21,6 +18,7 @@ from backend.config import (
     SGC_LITOLOGIA_URLS,
 )
 from backend.utils.geo_utils import calculate_distance_km, calculate_line_density
+from backend.utils.net_utils import make_ipv4_httpx_client
 
 
 class SGCService:
@@ -37,7 +35,7 @@ class SGCService:
         endpoint_url: str,
         bbox: List[float],
         buffer_deg: float = 0.04,
-        timeout_sec: float = 3.8,
+        timeout_sec: float = 9.0,
     ) -> List[Dict[str, Any]] | None:
         min_lon, min_lat, max_lon, max_lat = bbox
         expanded_bbox = f"{min_lon - buffer_deg},{min_lat - buffer_deg},{max_lon + buffer_deg},{max_lat + buffer_deg}"
@@ -51,27 +49,28 @@ class SGCService:
             "returnGeometry": "true",
             "f": "geojson",
         }
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
+        query_url = f"{endpoint_url}/query"
+        headers = {"User-Agent": "GeoAu/2.5"}
 
-        try:
-            url = f"{endpoint_url}/query?{urllib.parse.urlencode(params)}"
-            req = urllib.request.Request(url, headers={"User-Agent": "GeoAu/2.2"})
-            with urllib.request.urlopen(req, timeout=timeout_sec, context=ctx) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                if "error" not in data and isinstance(data.get("features"), list):
-                    return data["features"]
-        except Exception:
-            pass
+        with make_ipv4_httpx_client(timeout_sec=timeout_sec, verify=False) as client:
+            try:
+                resp = client.get(query_url, params=params, headers=headers)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    if isinstance(data, dict) and "error" not in data and isinstance(data.get("features"), list):
+                        return data["features"]
+            except (httpx.TimeoutException, httpx.ConnectError):
+                return None
+            except Exception:
+                pass
 
-        try:
-            params_json = dict(params, f="json")
-            url_json = f"{endpoint_url}/query?{urllib.parse.urlencode(params_json)}"
-            req = urllib.request.Request(url_json, headers={"User-Agent": "GeoAu/2.2"})
-            with urllib.request.urlopen(req, timeout=timeout_sec, context=ctx) as resp:
-                raw = json.loads(resp.read().decode("utf-8"))
-                if "error" in raw:
+            try:
+                params_json = dict(params, f="json")
+                resp = client.get(query_url, params=params_json, headers=headers)
+                if resp.status_code != 200:
+                    return None
+                raw = resp.json()
+                if not isinstance(raw, dict) or "error" in raw:
                     return None
                 features: List[Dict[str, Any]] = []
                 for f_raw in raw.get("features", []):
@@ -87,15 +86,15 @@ class SGCService:
                     if gjson:
                         features.append({"type": "Feature", "properties": attrs, "geometry": gjson})
                 return features
-        except Exception:
-            return None
+            except Exception:
+                return None
 
     @staticmethod
     def _fetch_arcgis_cascade(
         endpoint_urls: List[str],
         bbox: List[float],
         buffer_deg: float = 0.04,
-        timeout_sec: float = 3.8,
+        timeout_sec: float = 9.0,
     ) -> List[Dict[str, Any]]:
         min_lon, min_lat, max_lon, max_lat = bbox
         cache_key = f"{endpoint_urls[0]}:{min_lon:.3f},{min_lat:.3f},{max_lon:.3f},{max_lat:.3f}:{buffer_deg:.3f}"
@@ -219,11 +218,11 @@ class SGCService:
             )
 
         with ThreadPoolExecutor(max_workers=5) as ex:
-            f_fallas = ex.submit(SGCService._fetch_arcgis_cascade, SGC_FALLAS_URLS, bbox, 0.04, 5.5)
-            f_deps = ex.submit(SGCService._fetch_arcgis_cascade, SGC_DEPOSITOS_URLS, bbox, 0.05, 5.5)
-            f_anom = ex.submit(SGCService._fetch_arcgis_cascade, SGC_ANOMALIAS_GEOQ_URLS, bbox, 0.04, 5.5)
-            f_lin = ex.submit(SGCService._fetch_arcgis_cascade, SGC_GEOFISICA_LINEAMIENTOS_URLS, bbox, 0.04, 5.5)
-            f_lito = ex.submit(SGCService._fetch_arcgis_cascade, SGC_LITOLOGIA_URLS, bbox, 0.03, 5.5)
+            f_fallas = ex.submit(SGCService._fetch_arcgis_cascade, SGC_FALLAS_URLS, bbox, 0.04, 9.0)
+            f_deps = ex.submit(SGCService._fetch_arcgis_cascade, SGC_DEPOSITOS_URLS, bbox, 0.05, 9.0)
+            f_anom = ex.submit(SGCService._fetch_arcgis_cascade, SGC_ANOMALIAS_GEOQ_URLS, bbox, 0.04, 9.0)
+            f_lin = ex.submit(SGCService._fetch_arcgis_cascade, SGC_GEOFISICA_LINEAMIENTOS_URLS, bbox, 0.04, 9.0)
+            f_lito = ex.submit(SGCService._fetch_arcgis_cascade, SGC_LITOLOGIA_URLS, bbox, 0.03, 9.0)
 
             fallas_features = list(f_fallas.result())
             depositos_features = list(f_deps.result())
